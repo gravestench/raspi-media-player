@@ -25,7 +25,8 @@ sudo ./install-dependencies.sh
 ./install-dependencies.sh --check
 ```
 
-The script installs `mpv`, `yt-dlp`, ALSA tools, SQLite tooling, `curl`, `jq`,
+The script installs `mpv`, `yt-dlp`, Deno for YouTube's JavaScript challenges,
+ALSA tools, SQLite tooling, `curl`, `jq`,
 and service utilities. It is idempotent and can be run again after OS upgrades.
 Go is intentionally not installed on the Pi.
 
@@ -124,4 +125,3 @@ and its `-wal`/`-shm` sidecars, then deploy again. Keep
 `RASPI_MEDIA_PLAYER_SETUP_REQUIRED=true`, and verify
 `GET /api/v1/setup/status` returns `"installed":false`. Never guess a database
 path—read it from the preserved configuration first.
-

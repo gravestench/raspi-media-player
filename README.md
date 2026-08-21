@@ -79,7 +79,7 @@ before a first production deployment.
 
 ## Run locally
 
-Requirements: Go 1.24+, `curl`, and `jq`. `mpv` and `yt-dlp` are needed only
+Requirements: Go 1.24+, `curl`, and `jq`. `mpv`, `yt-dlp`, and Deno are needed only
 when exercising their respective playback/search paths.
 
 ```sh
