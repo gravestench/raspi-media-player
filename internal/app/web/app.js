@@ -285,7 +285,7 @@ function navigate() {
   document.querySelectorAll('.app-page').forEach(section => { section.hidden = section.dataset.page !== page; });
   document.querySelectorAll('.primary-nav a,.mobile-nav a').forEach(link => link.classList.toggle('active', link.getAttribute('href') === `#${page}`));
   if (page === 'account') loadAccount();
-  if (page === 'admin') loadAdmin();
+  if (page === 'admin') { loadAdmin(); loadNetwork(); }
   document.querySelector('main')?.focus({ preventScroll: true });
 }
 
@@ -318,6 +318,82 @@ async function loadAdmin() {
     renderAdminUsers(usersBody.users || []);
   } catch (error) { root.textContent = error.message; }
 }
+
+async function loadNetwork() {
+  const status = $('#network-status');
+  try {
+    const value = await api('/api/v1/admin/network');
+    state.network = value;
+    status.textContent = value.mode === 'hotspot'
+      ? `The Pi is sharing an open network called ${value.hotspot_ssid}.`
+      : value.mode === 'client' ? `Connected to ${value.ssid || 'Wi-Fi'}.` : 'The Pi is looking for a saved Wi-Fi network.';
+    const address = $('#network-address');
+    address.textContent = `Device: ${value.hostname}.local${value.address ? ` · Address: ${value.address}` : ''}`;
+    const saved = $('#network-saved'); saved.replaceChildren();
+    (value.saved || []).forEach(profile => {
+      const row = document.createElement('div'); row.className = 'network-row';
+      const name = document.createElement('strong'); name.textContent = profile.ssid;
+      const connect = actionButton('Connect', `Connect Pi to ${profile.ssid}`, () => beginNetworkConnect(profile.ssid));
+      const forget = actionButton('Forget', `Forget ${profile.ssid}`, async () => {
+        try { await api('/api/v1/admin/network', { method:'DELETE', body:JSON.stringify({ ssid:profile.ssid }) }); await loadNetwork(); showToast(`${profile.ssid} forgotten.`); }
+        catch (error) { showToast(error.message); }
+      });
+      forget.classList.add('button-quiet', 'dark-text'); row.append(name, connect, forget); saved.append(row);
+    });
+    if (!value.saved?.length) saved.textContent = 'No Wi-Fi networks saved yet.';
+    $('#network-pending').hidden = !value.pending_ssid || value.mode !== 'client';
+    if (value.pending_ssid && value.mode === 'client') $('#network-pending-text').textContent = `The Pi joined ${value.pending_ssid}. Confirm it is reachable from your phone to keep this connection.`;
+  } catch (error) {
+    status.textContent = `Wi-Fi controls are unavailable: ${error.message}`;
+    $('#network-address').textContent = '';
+    $('#network-saved').textContent = 'NetworkManager is required on the Pi.';
+    $('#network-pending').hidden = true;
+  }
+}
+
+async function beginNetworkConnect(ssid) {
+  try {
+    await api('/api/v1/admin/network/connect', { method:'POST', body:JSON.stringify({ ssid }) });
+    const hostname = state.network?.hostname || 'jukebox';
+    const handoff = $('#network-handoff'); handoff.replaceChildren(); handoff.hidden = false;
+    const title = document.createElement('strong'); title.textContent = `Switching the Pi to ${ssid}`;
+    const instructions = document.createElement('p'); instructions.textContent = `Your phone will disconnect from the Pi hotspot. Join ${ssid} on your phone, then open the media center and confirm the connection within two minutes. If it fails, reconnect to ${state.network?.hotspot_ssid || 'the Pi hotspot'}.`;
+    const address = document.createElement('a'); address.href = `http://${hostname}.local:8080/#admin`; address.textContent = `${hostname}.local:8080`;
+    const fallback = document.createElement('small'); fallback.textContent = 'If the Pi hotspot returns, use http://10.42.0.1:8080.';
+    handoff.append(title, instructions, address, fallback);
+  } catch (error) { showToast(error.message); }
+}
+
+$('#network-form').addEventListener('submit', async event => {
+  event.preventDefault(); const button = event.submitter; button.disabled = true;
+  const ssid = $('#network-ssid').value;
+  try {
+    await api('/api/v1/admin/network', { method:'PUT', body:JSON.stringify({ ssid, password:$('#network-password').value, hidden:$('#network-hidden').checked }) });
+    $('#network-password').value = '';
+    await loadNetwork();
+    await beginNetworkConnect(ssid);
+  } catch (error) { showToast(error.message); }
+  finally { button.disabled = false; }
+});
+
+$('#network-confirm').addEventListener('click', async () => {
+  try { await api('/api/v1/admin/network/confirm', { method:'POST' }); await loadNetwork(); showToast('Wi-Fi connection confirmed.'); }
+  catch (error) { showToast(error.message); }
+});
+
+$('#network-scan').addEventListener('click', async () => {
+  const found = $('#network-found'); found.textContent = 'Looking for nearby networks…';
+  try {
+    const value = await api('/api/v1/admin/network/scan'); found.replaceChildren();
+    (value.networks || []).forEach(item => {
+      const button = document.createElement('button'); button.className = 'network-choice'; button.type = 'button';
+      button.textContent = `${item.ssid} · ${item.signal}%${item.security && item.security !== '--' ? ` · ${item.security}` : ''}`;
+      button.addEventListener('click', () => { $('#network-ssid').value = item.ssid; $('#network-password').focus(); });
+      found.append(button);
+    });
+    if (!value.networks?.length) found.textContent = 'No networks found. You can type the name above.';
+  } catch (error) { found.textContent = 'Scanning is unavailable right now. Type the network name above.'; }
+});
 function renderSetting(setting) {
   const form = document.createElement('form'); form.className = 'setting-row'; const copy = document.createElement('div'); const label = document.createElement('strong'); label.textContent = setting.label; const description = document.createElement('small'); description.textContent = setting.description + (setting.restart_required ? ' Applies after service restart.' : ''); copy.append(label, description);
   let input; if (setting.type === 'select') { input = document.createElement('select'); setting.options.forEach(value => { const option = document.createElement('option'); option.value = value; option.textContent = value.replaceAll('_', ' '); option.selected = value === setting.value; input.append(option); }); } else if (setting.type === 'boolean') { input = document.createElement('select'); [['true','On'],['false','Off']].forEach(([value,text]) => { const option = new Option(text,value,value === setting.value,value === setting.value); input.append(option); }); } else { input = document.createElement('input'); input.type = setting.secret ? 'password' : setting.type === 'number' ? 'number' : 'text'; input.value = setting.secret ? '' : setting.value || ''; input.placeholder = setting.secret && setting.configured ? 'Configured — enter to replace' : ''; }

@@ -142,7 +142,27 @@
     </section>
 
     <section id="account-page" class="dashboard-section app-page" data-page="account" hidden aria-labelledby="account-heading"><div class="section-label dark">YOUR LISTENING</div><h2 id="account-heading">Account</h2><div id="account-dashboard" class="dashboard-grid"></div></section>
-    <section id="admin-page" class="dashboard-section app-page" data-page="admin" hidden aria-labelledby="admin-heading"><div class="section-label dark">HOUSE CONTROLS</div><h2 id="admin-heading">Administration</h2><p>Only administrators can see or change these settings.</p><div id="admin-settings"></div><div class="admin-users"><h3>Administrators</h3><div id="admin-user-list"></div></div></section>
+    <section id="admin-page" class="dashboard-section app-page" data-page="admin" hidden aria-labelledby="admin-heading">
+      <div class="section-label dark">HOUSE CONTROLS</div><h2 id="admin-heading">Administration</h2><p>Only administrators can see or change these settings.</p>
+      <section class="settings-group network-panel" aria-labelledby="network-heading">
+        <h3 id="network-heading">Wi-Fi connection</h3>
+        <p id="network-status" role="status">Checking the Pi’s network…</p>
+        <p id="network-address" class="network-note"></p>
+        <div id="network-pending" class="network-pending" hidden><p id="network-pending-text"></p><button id="network-confirm" class="button button-primary" type="button">Confirm this connection</button></div>
+        <div class="network-columns">
+          <form id="network-form" class="network-form">
+            <h4>Connect to Wi-Fi</h4>
+            <label><span>Network name</span><input id="network-ssid" name="ssid" required maxlength="32" autocomplete="off"></label>
+            <label><span>Wi-Fi password</span><input id="network-password" name="password" type="password" minlength="8" maxlength="63" autocomplete="new-password" placeholder="Leave blank for an open network"></label>
+            <label class="network-checkbox"><input id="network-hidden" name="hidden" type="checkbox"><span>Hidden network</span></label>
+            <button class="button button-primary" type="submit">Save and connect</button>
+          </form>
+          <div class="network-list-panel"><h4>Saved networks</h4><div id="network-saved"></div><button id="network-scan" class="button button-quiet dark-text" type="button">Find nearby networks</button><div id="network-found" aria-live="polite"></div></div>
+        </div>
+        <div id="network-handoff" class="network-handoff" role="status" hidden></div>
+      </section>
+      <div id="admin-settings"></div><div class="admin-users"><h3>Administrators</h3><div id="admin-user-list"></div></div>
+    </section>
   </main>
 
   <footer><span>Playing on the living-room Raspberry Pi</span><span id="footer-identity">Browsing anonymously</span></footer>
