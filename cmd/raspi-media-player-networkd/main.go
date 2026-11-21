@@ -7,7 +7,11 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"os/signal"
+	"os/user"
+	"strconv"
 	"strings"
+	"syscall"
 	"time"
 
 	"github.com/dylanknuth/raspi-media-player/internal/network"
@@ -16,9 +20,16 @@ import (
 func main() {
 	interfaceName := flag.String("interface", "wlan0", "NetworkManager Wi-Fi device")
 	flag.Parse()
-	if flag.NArg() != 1 || flag.Arg(0) != "identity" {
-		fmt.Fprintln(os.Stderr, "usage: raspi-media-player-networkd [-interface wlan0] identity")
+	if flag.NArg() != 1 || (flag.Arg(0) != "identity" && flag.Arg(0) != "serve") {
+		fmt.Fprintln(os.Stderr, "usage: raspi-media-player-networkd [-interface wlan0] {identity|serve}")
 		os.Exit(2)
+	}
+	if flag.Arg(0) == "serve" {
+		if err := serve(*interfaceName); err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(1)
+		}
+		return
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
@@ -38,4 +49,41 @@ func main() {
 		fmt.Fprintf(os.Stderr, "write identity: %v\n", err)
 		os.Exit(1)
 	}
+}
+
+func serve(interfaceName string) error {
+	if os.Geteuid() != 0 {
+		return fmt.Errorf("network daemon must run as root")
+	}
+	group, err := user.LookupGroup("raspi-media-player")
+	if err != nil {
+		return fmt.Errorf("find media player group: %w", err)
+	}
+	groupID, err := strconv.Atoi(group.Gid)
+	if err != nil {
+		return fmt.Errorf("parse media player group: %w", err)
+	}
+	ctx, cancel := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
+	defer cancel()
+	output, err := exec.CommandContext(ctx, "nmcli", "-g", "GENERAL.PERM-HWADDR", "device", "show", interfaceName).Output()
+	if err != nil {
+		return fmt.Errorf("read permanent Wi-Fi MAC: %w", err)
+	}
+	id, err := network.DeviceID(strings.TrimSpace(string(output)))
+	if err != nil {
+		return err
+	}
+	manager := network.NewManager(interfaceName, id, network.OSRunner{})
+	recovery := network.NewRecovery(manager, "/var/lib/raspi-media-player-networkd/pending.json", 30*time.Second, 2*time.Minute)
+	service := &network.ControllerService{Manager: manager, Recovery: recovery}
+	go network.RunCaptiveServices(ctx, manager)
+	results := make(chan error, 2)
+	go func() { results <- recovery.Run(ctx) }()
+	go func() { results <- network.ServeUnix(ctx, network.SocketPath, groupID, network.DaemonHandler(service)) }()
+	err = <-results
+	cancel()
+	if err == context.Canceled {
+		return nil
+	}
+	return err
 }
