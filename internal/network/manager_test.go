@@ -57,14 +57,14 @@ func TestSavePassesExactSSIDAndPasswordToNetworkManager(t *testing.T) {
 func TestSavedReadsExactSSIDFromProfiles(t *testing.T) {
 	runner := &recordingRunner{responses: []string{
 		"11111111-1111-1111-1111-111111111111:wifi\n22222222-2222-2222-2222-222222222222:802-3-ethernet\n",
-		"Coffee:Guest ☕\n",
+		" Coffee:Guest ☕ \n",
 	}}
 	manager := NewManager("wlan0", "abcde", runner)
 	got, err := manager.Saved(context.Background())
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := []SavedNetwork{{UUID: "11111111-1111-1111-1111-111111111111", SSID: "Coffee:Guest ☕"}}
+	want := []SavedNetwork{{UUID: "11111111-1111-1111-1111-111111111111", SSID: " Coffee:Guest ☕ "}}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("Saved() = %#v, want %#v", got, want)
 	}
@@ -88,15 +88,16 @@ func TestSaveUpdatesExistingSSID(t *testing.T) {
 
 func TestStatusDistinguishesHotspotFromClient(t *testing.T) {
 	for _, test := range []struct {
-		output string
-		mode   string
-		ssid   string
+		output     string
+		ssidOutput string
+		mode       string
+		ssid       string
 	}{
-		{"100 (connected)\nraspi-media-player-hotspot\n10.42.0.1/24\n", "hotspot", "Jukebox-abcde"},
-		{"100 (connected)\nHome Wi-Fi\n192.168.4.8/24\n", "client", "Home Wi-Fi"},
-		{"30 (disconnected)\n\n\n", "disconnected", ""},
+		{"100 (connected)\nraspi-media-player-hotspot\n10.42.0.1/24\n", "", "hotspot", "Jukebox-abcde"},
+		{"100 (connected)\nPi Imager profile\n192.168.4.8/24\n", " Home Wi-Fi \n", "client", " Home Wi-Fi "},
+		{"30 (disconnected)\n\n\n", "", "disconnected", ""},
 	} {
-		runner := &recordingRunner{output: test.output}
+		runner := &recordingRunner{responses: []string{test.output, test.ssidOutput}}
 		got, err := NewManager("wlan0", "abcde", runner).Status(context.Background())
 		if err != nil {
 			t.Fatal(err)
@@ -108,12 +109,12 @@ func TestStatusDistinguishesHotspotFromClient(t *testing.T) {
 }
 
 func TestScanKeepsStrongestNetworkWithExactSSID(t *testing.T) {
-	runner := &recordingRunner{output: "Coffee\\:Guest:72:WPA2\nCoffee\\:Guest:40:WPA2\nCafé ☕:55:WPA2\n"}
+	runner := &recordingRunner{output: " Coffee\\:Guest :72:WPA2\n Coffee\\:Guest :40:WPA2\nCafé ☕:55:WPA2\n"}
 	got, err := NewManager("wlan0", "abcde", runner).Scan(context.Background())
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := []AvailableNetwork{{SSID: "Coffee:Guest", Signal: 72, Security: "WPA2"}, {SSID: "Café ☕", Signal: 55, Security: "WPA2"}}
+	want := []AvailableNetwork{{SSID: " Coffee:Guest ", Signal: 72, Security: "WPA2"}, {SSID: "Café ☕", Signal: 55, Security: "WPA2"}}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("Scan() = %#v, want %#v", got, want)
 	}

@@ -50,13 +50,17 @@ func (m *Manager) Status(ctx context.Context) (Status, error) {
 		return result, nil
 	}
 	if len(fields) > 1 {
-		connection := strings.TrimSpace(fields[1])
+		connection := fields[1]
 		if connection == HotspotProfile {
 			result.Mode = "hotspot"
 			result.SSID = HotspotSSID(m.ID)
 		} else {
+			ssid, err := m.Runner.Run(ctx, "-e", "no", "-g", "802-11-wireless.ssid", "connection", "show", "id", connection)
+			if err != nil {
+				return result, err
+			}
 			result.Mode = "client"
-			result.SSID = strings.TrimPrefix(connection, "jukebox:")
+			result.SSID = trimLineEnding(ssid)
 		}
 	}
 	if len(fields) > 2 {
@@ -72,7 +76,7 @@ func (m *Manager) Scan(ctx context.Context) ([]AvailableNetwork, error) {
 	}
 	var networks []AvailableNetwork
 	index := map[string]int{}
-	for _, line := range strings.Split(strings.TrimSpace(output), "\n") {
+	for _, line := range strings.Split(trimLineEnding(output), "\n") {
 		if line == "" {
 			continue
 		}
@@ -161,7 +165,7 @@ func (m *Manager) Saved(ctx context.Context) ([]SavedNetwork, error) {
 		return nil, err
 	}
 	var networks []SavedNetwork
-	for _, line := range strings.Split(strings.TrimSpace(output), "\n") {
+	for _, line := range strings.Split(trimLineEnding(output), "\n") {
 		if line == "" {
 			continue
 		}
@@ -173,13 +177,17 @@ func (m *Manager) Saved(ctx context.Context) ([]SavedNetwork, error) {
 		if err != nil {
 			return nil, err
 		}
-		name := strings.TrimSpace(ssid)
+		name := trimLineEnding(ssid)
 		if name == "" || name == HotspotSSID(m.ID) {
 			continue
 		}
 		networks = append(networks, SavedNetwork{UUID: fields[0], SSID: name})
 	}
 	return networks, nil
+}
+
+func trimLineEnding(value string) string {
+	return strings.TrimSuffix(strings.TrimSuffix(value, "\n"), "\r")
 }
 
 func (m *Manager) Save(ctx context.Context, ssid, password string, hidden bool) error {

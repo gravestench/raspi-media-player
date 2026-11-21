@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log"
 	"os"
 	"path/filepath"
 	"sync"
@@ -83,8 +84,11 @@ func (r *Recovery) Confirm(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	if status.Mode != "client" {
+	if status.Mode != "client" || status.SSID != r.pending.SSID {
 		return errors.New("Pi is not connected to the target Wi-Fi")
+	}
+	if !time.Now().Before(r.pending.Deadline) {
+		return errors.New("Wi-Fi confirmation window expired")
 	}
 	return r.clearPending()
 }
@@ -93,7 +97,7 @@ func (r *Recovery) Step(ctx context.Context, now time.Time) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	if r.restartPending {
-		if err := r.controller.ActivateHotspot(ctx); err != nil {
+		if err := r.restoreHotspot(ctx); err != nil {
 			return err
 		}
 		r.restartPending = false
@@ -103,7 +107,7 @@ func (r *Recovery) Step(ctx context.Context, now time.Time) error {
 		switch r.pending.Phase {
 		case "queued":
 			if err := r.controller.Connect(ctx, r.pending.SSID); err != nil {
-				if fallbackErr := r.controller.ActivateHotspot(ctx); fallbackErr != nil {
+				if fallbackErr := r.restoreHotspot(ctx); fallbackErr != nil {
 					return fmt.Errorf("connect failed: %v; fallback failed: %w", err, fallbackErr)
 				}
 				return r.clearPending()
@@ -115,10 +119,7 @@ func (r *Recovery) Step(ctx context.Context, now time.Time) error {
 			if now.Before(r.pending.Deadline) {
 				return nil
 			}
-			if err := r.controller.DisableAutoconnect(ctx, r.pending.SSID); err != nil {
-				return err
-			}
-			if err := r.controller.ActivateHotspot(ctx); err != nil {
+			if err := r.restoreHotspot(ctx); err != nil {
 				return err
 			}
 			return r.clearPending()
@@ -143,6 +144,17 @@ func (r *Recovery) Step(ctx context.Context, now time.Time) error {
 		r.disconnectedSince = time.Time{}
 	}
 	return nil
+}
+
+func (r *Recovery) restoreHotspot(ctx context.Context) error {
+	if r.pending != nil {
+		if err := r.controller.DisableAutoconnect(ctx, r.pending.SSID); err != nil {
+			// An unsaved or already-deleted profile cannot be disabled, but the
+			// fallback hotspot must still be restored.
+			log.Printf("disable Wi-Fi autoconnect during fallback: %v", err)
+		}
+	}
+	return r.controller.ActivateHotspot(ctx)
 }
 
 func (r *Recovery) Run(ctx context.Context) error {
