@@ -183,7 +183,7 @@ func (m *Manager) Saved(ctx context.Context) ([]SavedNetwork, error) {
 }
 
 func (m *Manager) Save(ctx context.Context, ssid, password string, hidden bool) error {
-	if err := validateWiFi(ssid, password); err != nil {
+	if err := ValidateWiFi(ssid, password); err != nil {
 		return err
 	}
 	profiles, err := m.Saved(ctx)
@@ -217,7 +217,7 @@ func (m *Manager) Save(ctx context.Context, ssid, password string, hidden bool) 
 	return err
 }
 
-func validateWiFi(ssid, password string) error {
+func ValidateWiFi(ssid, password string) error {
 	if len(ssid) == 0 || len(ssid) > 32 || strings.ContainsRune(ssid, 0) {
 		return errors.New("Wi-Fi name must contain 1 to 32 bytes")
 	}

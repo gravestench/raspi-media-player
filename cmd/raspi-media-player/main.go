@@ -20,6 +20,7 @@ import (
 	"github.com/dylanknuth/raspi-media-player/internal/enrichment"
 	"github.com/dylanknuth/raspi-media-player/internal/library"
 	"github.com/dylanknuth/raspi-media-player/internal/logging"
+	"github.com/dylanknuth/raspi-media-player/internal/network"
 	"github.com/dylanknuth/raspi-media-player/internal/playback"
 	"github.com/dylanknuth/raspi-media-player/internal/player"
 	queuepkg "github.com/dylanknuth/raspi-media-player/internal/queue"
@@ -133,7 +134,7 @@ func main() {
 	youtubeSearcher := youtube.YTDLP{Binary: "yt-dlp", Timeout: 12 * time.Second}
 	autoQueue := autoqueue.New(db, queuepkg.NewStore(db), storedSettings, youtubeSearcher, logger, cfg.QueueLimit)
 	go autoQueue.Run(ctx)
-	handler, err := app.New(logger, db, build, app.Options{QueueLimit: cfg.QueueLimit, QueueRate: cfg.QueueRate, AccessMode: cfg.AccessMode, AuthRate: cfg.AuthRate, SessionLifetime: time.Duration(cfg.SessionDays) * 24 * time.Hour, SecureCookie: cfg.SecureCookie, ArgonMemory: uint32(cfg.ArgonMemory), ArgonIterations: uint32(cfg.ArgonTime), Playback: playbackController, Library: libraryStore, Sources: sourceRegistry, Enrichment: metadataCoordinator, ImageCache: imageCache, SetupRequired: cfg.SetupRequired, Settings: settingDefinitions, SettingsSecretKey: cfg.SettingsSecretKey, YouTubeSearch: youtubeSearcher})
+	handler, err := app.New(logger, db, build, app.Options{QueueLimit: cfg.QueueLimit, QueueRate: cfg.QueueRate, AccessMode: cfg.AccessMode, AuthRate: cfg.AuthRate, SessionLifetime: time.Duration(cfg.SessionDays) * 24 * time.Hour, SecureCookie: cfg.SecureCookie, ArgonMemory: uint32(cfg.ArgonMemory), ArgonIterations: uint32(cfg.ArgonTime), Playback: playbackController, Library: libraryStore, Sources: sourceRegistry, Enrichment: metadataCoordinator, ImageCache: imageCache, SetupRequired: cfg.SetupRequired, Settings: settingDefinitions, SettingsSecretKey: cfg.SettingsSecretKey, YouTubeSearch: youtubeSearcher, Network: network.NewUnixClient(network.SocketPath)})
 	if err != nil {
 		logger.Error("application initialization failed", "error", err)
 		os.Exit(2)

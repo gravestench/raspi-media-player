@@ -53,7 +53,7 @@ func (s *ControllerService) Forget(ctx context.Context, ssid string) error {
 }
 
 func (s *ControllerService) Connect(ssid string) error {
-	if err := validateWiFi(ssid, ""); err != nil {
+	if err := ValidateWiFi(ssid, ""); err != nil {
 		return err
 	}
 	return s.Recovery.BeginConnect(ssid)
@@ -82,7 +82,7 @@ func DaemonHandler(service Service) http.Handler {
 		if !readDaemonBody(w, r, &body) {
 			return
 		}
-		if err := validateWiFi(body.SSID, body.Password); err != nil {
+		if err := ValidateWiFi(body.SSID, body.Password); err != nil {
 			writeDaemonResponse(w, nil, err)
 			return
 		}

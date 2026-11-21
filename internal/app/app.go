@@ -16,6 +16,7 @@ import (
 	"github.com/dylanknuth/raspi-media-player/internal/auth"
 	"github.com/dylanknuth/raspi-media-player/internal/enrichment"
 	"github.com/dylanknuth/raspi-media-player/internal/library"
+	"github.com/dylanknuth/raspi-media-player/internal/network"
 	"github.com/dylanknuth/raspi-media-player/internal/playback"
 	queuepkg "github.com/dylanknuth/raspi-media-player/internal/queue"
 	"github.com/dylanknuth/raspi-media-player/internal/settings"
@@ -50,6 +51,7 @@ type application struct {
 	installed   atomic.Bool
 	votes       *voteManager
 	youtube     youtube.Searcher
+	network     network.Service
 }
 
 type Options struct {
@@ -70,6 +72,7 @@ type Options struct {
 	Settings          []settings.Definition
 	SettingsSecretKey string
 	YouTubeSearch     youtube.Searcher
+	Network           network.Service
 }
 
 type requestLoggerKey struct{}
@@ -115,6 +118,7 @@ func New(logger *slog.Logger, db *sql.DB, build BuildInfo, options ...Options) (
 		opts.Settings = provided.Settings
 		opts.SettingsSecretKey = provided.SettingsSecretKey
 		opts.YouTubeSearch = provided.YouTubeSearch
+		opts.Network = provided.Network
 	}
 	if opts.AccessMode != "open" && opts.AccessMode != "accounts_optional" && opts.AccessMode != "accounts_required" {
 		return nil, fmt.Errorf("invalid access mode %q", opts.AccessMode)
@@ -140,7 +144,7 @@ func New(logger *slog.Logger, db *sql.DB, build BuildInfo, options ...Options) (
 	if !opts.SetupRequired {
 		installed = true
 	}
-	a := &application{logger: logger, db: db, build: build, queue: queuepkg.NewStore(db), options: opts, limiter: newRateLimiter(opts.QueueRate, time.Minute), authLimiter: newRateLimiter(opts.AuthRate, time.Minute), auth: authStore, playback: opts.Playback, library: opts.Library, sources: opts.Sources, enrichment: opts.Enrichment, imageCache: opts.ImageCache, settings: settingsStore, votes: newVoteManager(settingsStore), youtube: opts.YouTubeSearch}
+	a := &application{logger: logger, db: db, build: build, queue: queuepkg.NewStore(db), options: opts, limiter: newRateLimiter(opts.QueueRate, time.Minute), authLimiter: newRateLimiter(opts.AuthRate, time.Minute), auth: authStore, playback: opts.Playback, library: opts.Library, sources: opts.Sources, enrichment: opts.Enrichment, imageCache: opts.ImageCache, settings: settingsStore, votes: newVoteManager(settingsStore), youtube: opts.YouTubeSearch, network: opts.Network}
 	a.installed.Store(installed)
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /api/v1/health/live", a.live)
@@ -154,6 +158,12 @@ func New(logger *slog.Logger, db *sql.DB, build BuildInfo, options ...Options) (
 	mux.HandleFunc("POST /api/v1/admin/lastfm/test", a.testLastFM)
 	mux.HandleFunc("GET /api/v1/admin/users", a.listAdminUsers)
 	mux.HandleFunc("PUT /api/v1/admin/users/{id}/role", a.updateAdminRole)
+	mux.HandleFunc("GET /api/v1/admin/network", a.networkStatus)
+	mux.HandleFunc("GET /api/v1/admin/network/scan", a.networkScan)
+	mux.HandleFunc("PUT /api/v1/admin/network", a.networkSave)
+	mux.HandleFunc("DELETE /api/v1/admin/network", a.networkForget)
+	mux.HandleFunc("POST /api/v1/admin/network/connect", a.networkConnect)
+	mux.HandleFunc("POST /api/v1/admin/network/confirm", a.networkConfirm)
 	mux.HandleFunc("GET /api/v1/queue", a.getQueue)
 	mux.HandleFunc("GET /api/v1/autoqueue", a.autoQueueStatus)
 	mux.HandleFunc("PUT /api/v1/autoqueue", a.setAutoQueue)
