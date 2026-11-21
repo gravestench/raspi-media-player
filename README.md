@@ -45,6 +45,7 @@ in immediately after setup.
 - Favorite stations, personal playlists, and account taste dashboards
 - Three-mode auto-queue with configurable depth
 - Admin-only settings and local administrator role management
+- Passwordless fallback Pi hotspot and phone-based Wi-Fi setup when saved Wi-Fi is unavailable
 - Structured JSON/text logging with request IDs
 - Guided setup, encrypted stored API keys, backup/restore tooling
 - Automated stable releases and a rolling bleeding-edge build
@@ -71,7 +72,11 @@ required on the Pi.
    TARGET=user@jukebox.local make deploy-pi
    ```
 
-3. Open `http://jukebox.local:8080` and complete the guided installation.
+3. Open `http://jukebox-<id>.local:8080` and complete the guided installation.
+
+After installation, if the Pi cannot join saved Wi-Fi, it opens the passwordless
+`Jukebox-<id>` hotspot. Connect a phone and use the captive prompt or
+`http://10.42.0.1:8080` to manage Wi-Fi from Admin.
 
 Existing `/etc/default/raspi-media-player` configuration and SQLite data are
 preserved by upgrades. Read the full [installation guide](docs/installation.md)

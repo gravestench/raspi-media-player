@@ -9,6 +9,7 @@ import (
 	"os/exec"
 	"os/signal"
 	"os/user"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"syscall"
@@ -73,6 +74,10 @@ func serve(interfaceName string) error {
 	if err != nil {
 		return err
 	}
+	id, err = installedID("/var/lib/raspi-media-player-networkd/id", id)
+	if err != nil {
+		return err
+	}
 	manager := network.NewManager(interfaceName, id, network.OSRunner{})
 	recovery := network.NewRecovery(manager, "/var/lib/raspi-media-player-networkd/pending.json", 30*time.Second, 2*time.Minute)
 	service := &network.ControllerService{Manager: manager, Recovery: recovery}
@@ -86,4 +91,19 @@ func serve(interfaceName string) error {
 		return nil
 	}
 	return err
+}
+
+func installedID(path, derived string) (string, error) {
+	contents, err := os.ReadFile(filepath.Clean(path))
+	if os.IsNotExist(err) {
+		return derived, nil
+	}
+	if err != nil {
+		return "", fmt.Errorf("read saved Pi identity: %w", err)
+	}
+	id := strings.TrimSpace(string(contents))
+	if len(id) != 5 || strings.Trim(id, "0123456789abcdef") != "" {
+		return "", fmt.Errorf("invalid saved Pi identity in %s", path)
+	}
+	return id, nil
 }

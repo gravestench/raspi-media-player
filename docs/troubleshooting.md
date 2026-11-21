@@ -39,3 +39,23 @@ procedure in `operations.md` if migration/database errors persist.
 The interface reconnects its Server-Sent Events stream automatically. Reload
 once, then verify `/api/v1/health/ready` from the same device and confirm local
 firewall/Wi-Fi isolation is not blocking the Pi.
+
+## Phone cannot find or open the Pi hotspot
+
+Wait about 30 seconds after boot for saved Wi-Fi attempts. The fallback network
+is `Jukebox-<id>` and has **no password**. If the phone does not open a captive
+page, visit `http://10.42.0.1:8080` manually while connected to the hotspot.
+Some phones mark the hotspot as having no internet; stay connected to it for
+setup. Use `sudo systemctl status raspi-media-player-networkd` and
+`sudo journalctl -u raspi-media-player-networkd -b` for daemon errors. Run
+`sudo raspi-media-player-network-preflight wlan0` to check NetworkManager, the
+permanent MAC, AP support, and `dnsmasq`.
+
+## Pi did not stay on the new Wi-Fi
+
+The phone must join the same Wi-Fi, reopen the web UI at
+`http://jukebox-<id>.local:8080` or the Pi's new LAN address, and confirm the
+connection within two minutes. A wrong password, network isolation, or missed
+confirmation returns the Pi to its hotspot. Rejoin `Jukebox-<id>` and try
+again. The saved profile is retained, but a timed-out handoff has its automatic
+connection disabled until you choose Connect again.

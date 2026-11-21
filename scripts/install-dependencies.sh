@@ -47,12 +47,15 @@ fi
 
 PACKAGES="
 alsa-utils
+avahi-daemon
 ca-certificates
 curl
+dnsmasq-base
 ffmpeg
 jq
 lsb-base
 mpv
+network-manager
 passwd
 procps
 python3-pip
@@ -75,7 +78,7 @@ if [ "$MODE" = check ]; then
     fi
 
     missing_commands=""
-    for command_name in aplay curl deno ffmpeg jq mpv sqlite3 start-stop-daemon yt-dlp; do
+    for command_name in aplay curl deno dnsmasq ffmpeg hostnamectl jq mpv nmcli sqlite3 start-stop-daemon systemctl yt-dlp; do
         if ! command -v "$command_name" >/dev/null 2>&1; then
             missing_commands="$missing_commands $command_name"
         fi
