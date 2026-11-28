@@ -27,8 +27,10 @@ func TestMPVAudioDevicesAndSwitch(t *testing.T) {
 			}
 			_ = json.Unmarshal(scanner.Bytes(), &request)
 			response := map[string]any{"request_id": request.ID, "error": "success"}
-			if request.Command[0] == "get_property" {
+			if request.Command[0] == "get_property" && request.Command[1] == "audio-device-list" {
 				response["data"] = []map[string]string{{"name": "alsa/default", "description": "Local"}}
+			} else if request.Command[0] == "get_property" && request.Command[1] == "audio-device" {
+				response["data"] = "alsa/default"
 			}
 			_ = json.NewEncoder(server).Encode(response)
 		}
@@ -39,6 +41,9 @@ func TestMPVAudioDevicesAndSwitch(t *testing.T) {
 	}
 	if err := m.SetAudioDevice(context.Background(), "alsa/default"); err != nil {
 		t.Fatal(err)
+	}
+	if current, err := m.CurrentAudioDevice(context.Background()); err != nil || current != "alsa/default" {
+		t.Fatalf("current=%q err=%v", current, err)
 	}
 }
 

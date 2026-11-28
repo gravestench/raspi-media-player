@@ -50,4 +50,5 @@ type AudioDevice struct {
 type OutputController interface {
 	AudioDevices(context.Context) ([]AudioDevice, error)
 	SetAudioDevice(context.Context, string) error
+	CurrentAudioDevice(context.Context) (string, error)
 }

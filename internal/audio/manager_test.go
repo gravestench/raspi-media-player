@@ -28,6 +28,7 @@ func (f *fakeOutput) SetAudioDevice(_ context.Context, name string) error {
 	f.changes = append(f.changes, name)
 	return nil
 }
+func (f *fakeOutput) CurrentAudioDevice(context.Context) (string, error) { return f.active, nil }
 
 type fakeBluetooth struct {
 	state      maintenance.BluetoothStatus
@@ -113,5 +114,35 @@ func TestManagerLocalWhenAdapterUnavailable(t *testing.T) {
 	status, err := m.Status(context.Background())
 	if err != nil || len(status.LocalDevices) < 2 || status.Bluetooth.Available {
 		t.Fatalf("status=%#v err=%v", status, err)
+	}
+}
+
+func TestManagerFallsBackWhenBlueALSAStops(t *testing.T) {
+	store := fakeStore{"audio_device": BluetoothOutput(speaker), "local_fallback_audio_device": "alsa/default"}
+	output := &fakeOutput{active: BluetoothOutput(speaker)}
+	bt := &fakeBluetooth{state: maintenance.BluetoothStatus{Available: true, Error: "BlueALSA service unavailable", Devices: []maintenance.BluetoothDevice{{Address: speaker, Audio: true, Paired: true, Connected: true}}}}
+	m := &Manager{Settings: store, Output: output, Bluetooth: bt, InitialActive: BluetoothOutput(speaker)}
+	if err := m.Reconcile(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if output.active != "alsa/default" || bt.connects != 0 {
+		t.Fatalf("active=%q reconnects=%d", output.active, bt.connects)
+	}
+}
+
+func TestManagerRestoresSelectionAfterPlayerRestart(t *testing.T) {
+	store := fakeStore{"audio_device": BluetoothOutput(speaker), "local_fallback_audio_device": "alsa/default"}
+	output := &fakeOutput{active: BluetoothOutput(speaker)}
+	bt := &fakeBluetooth{state: maintenance.BluetoothStatus{Available: true, Devices: []maintenance.BluetoothDevice{{Address: speaker, Paired: true, Audio: true, Connected: true}}}}
+	m := &Manager{Settings: store, Output: output, Bluetooth: bt, InitialActive: BluetoothOutput(speaker)}
+	if err := m.Reconcile(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	output.active = "alsa/default" // mpv process restarted using its original arguments.
+	if err := m.Reconcile(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if output.active != BluetoothOutput(speaker) {
+		t.Fatalf("restored output=%q", output.active)
 	}
 }

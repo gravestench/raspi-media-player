@@ -142,6 +142,12 @@ func (u *Updater) StartInstall(ctx context.Context, requested Candidate) error {
 	}
 	u.running = true
 	u.mu.Unlock()
+	if err := u.saveStatus(UpdateStatus{Phase: "checking", Channel: requested.Channel, ToVersion: requested.Version, StartedAt: time.Now().UTC()}); err != nil {
+		u.mu.Lock()
+		u.running = false
+		u.mu.Unlock()
+		return err
+	}
 	go func() {
 		defer func() {
 			u.mu.Lock()
@@ -570,7 +576,11 @@ func (u *Updater) rollback(ctx context.Context, dbPath, dbBackup, assetBackup, o
 	for asset, destination := range u.installedAssets() {
 		backup := filepath.Join(assetBackup, asset)
 		if info, err := os.Stat(backup); err == nil {
-			if err := copyFile(backup, destination, info.Mode().Perm()); err != nil {
+			copyAsset := copyFile
+			if asset == "raspi-media-player-maintd-linux-arm64" {
+				copyAsset = copyFileAtomic
+			}
+			if err := copyAsset(backup, destination, info.Mode().Perm()); err != nil {
 				return err
 			}
 		} else if errors.Is(err, os.ErrNotExist) {
@@ -635,4 +645,29 @@ func copyFile(source, destination string, mode os.FileMode) error {
 		err = closeErr
 	}
 	return err
+}
+
+func copyFileAtomic(source, destination string, mode os.FileMode) error {
+	input, err := os.Open(source)
+	if err != nil {
+		return err
+	}
+	defer input.Close()
+	temp, err := os.CreateTemp(filepath.Dir(destination), ".raspi-restore-")
+	if err != nil {
+		return err
+	}
+	defer func() { _ = os.Remove(temp.Name()) }()
+	if err := temp.Chmod(mode); err != nil {
+		_ = temp.Close()
+		return err
+	}
+	if _, err := io.Copy(temp, input); err != nil {
+		_ = temp.Close()
+		return err
+	}
+	if err := temp.Close(); err != nil {
+		return err
+	}
+	return os.Rename(temp.Name(), destination)
 }

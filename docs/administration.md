@@ -46,6 +46,23 @@ does not start at the expected version, the helper restores the old assets and
 database and reports a rollback. This updates the jukebox software, not OS
 packages. A Pi installed before this feature needs one normal operator
 deployment to install the helper before the Admin button can work.
+That deployment also installs the BlueZ and BlueALSA dependencies for Admin
+Bluetooth setup.
+
+## Audio output
+
+The **Audio output** panel shows the preferred output, the output playing now,
+and the local fallback. Select a local output to apply it immediately. To use a
+Bluetooth speaker, put it in pairing mode, scan nearby, click **Pair**, then
+choose it as the preferred output. Only devices advertising an audio sink are
+offered; a phone or input-only device will not be selectable. Device names are
+shown as text.
+
+Pairing uses an unattended BlueZ agent. Speakers that need a PIN or an on-screen
+confirmation must be paired with another tool. If the speaker disconnects, the
+jukebox tries to reconnect, plays through the local fallback, and switches back
+automatically after reconnection. The panel reports a missing Bluetooth adapter
+or unavailable BlueALSA service while local outputs remain usable.
 
 ## Secrets and Last.fm
 

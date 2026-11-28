@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/dylanknuth/raspi-media-player/internal/app"
+	"github.com/dylanknuth/raspi-media-player/internal/audio"
 	"github.com/dylanknuth/raspi-media-player/internal/autoqueue"
 	"github.com/dylanknuth/raspi-media-player/internal/config"
 	"github.com/dylanknuth/raspi-media-player/internal/database"
@@ -90,6 +91,7 @@ func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
 	var playbackController *playback.Controller
+	var audioService audio.Service
 	libraryStore := library.NewStore(db, time.Duration(cfg.HistoryDays)*24*time.Hour)
 	sourceRegistry := source.DirectRegistry()
 	var metadataCoordinator *enrichment.Coordinator
@@ -119,6 +121,11 @@ func main() {
 			logger.Error("playback initialization failed", "error", err)
 			os.Exit(1)
 		}
+		if controller, ok := output.(player.OutputController); ok {
+			manager := &audio.Manager{Settings: storedSettings, Output: controller, Bluetooth: maintenance.NewClient(maintenance.SocketPath), InitialActive: cfg.AudioDevice}
+			audioService = manager
+			go manager.Run(ctx)
+		}
 		defer func() {
 			if err := playbackController.Close(); err != nil {
 				logger.Error("playback shutdown failed", "error", err)
@@ -135,7 +142,7 @@ func main() {
 	youtubeSearcher := youtube.YTDLP{Binary: "yt-dlp", Timeout: 12 * time.Second}
 	autoQueue := autoqueue.New(db, queuepkg.NewStore(db), storedSettings, youtubeSearcher, logger, cfg.QueueLimit)
 	go autoQueue.Run(ctx)
-	handler, err := app.New(logger, db, build, app.Options{QueueLimit: cfg.QueueLimit, QueueRate: cfg.QueueRate, AccessMode: cfg.AccessMode, AuthRate: cfg.AuthRate, SessionLifetime: time.Duration(cfg.SessionDays) * 24 * time.Hour, SecureCookie: cfg.SecureCookie, ArgonMemory: uint32(cfg.ArgonMemory), ArgonIterations: uint32(cfg.ArgonTime), Playback: playbackController, Library: libraryStore, Sources: sourceRegistry, Enrichment: metadataCoordinator, ImageCache: imageCache, SetupRequired: cfg.SetupRequired, Settings: settingDefinitions, SettingsSecretKey: cfg.SettingsSecretKey, YouTubeSearch: youtubeSearcher, Network: network.NewUnixClient(network.SocketPath), Maintenance: maintenance.NewClient(maintenance.SocketPath)})
+	handler, err := app.New(logger, db, build, app.Options{QueueLimit: cfg.QueueLimit, QueueRate: cfg.QueueRate, AccessMode: cfg.AccessMode, AuthRate: cfg.AuthRate, SessionLifetime: time.Duration(cfg.SessionDays) * 24 * time.Hour, SecureCookie: cfg.SecureCookie, ArgonMemory: uint32(cfg.ArgonMemory), ArgonIterations: uint32(cfg.ArgonTime), Playback: playbackController, Library: libraryStore, Sources: sourceRegistry, Enrichment: metadataCoordinator, ImageCache: imageCache, SetupRequired: cfg.SetupRequired, Settings: settingDefinitions, SettingsSecretKey: cfg.SettingsSecretKey, YouTubeSearch: youtubeSearcher, Network: network.NewUnixClient(network.SocketPath), Maintenance: maintenance.NewClient(maintenance.SocketPath), Audio: audioService})
 	if err != nil {
 		logger.Error("application initialization failed", "error", err)
 		os.Exit(2)
@@ -195,7 +202,8 @@ func adminSettingDefinitions(cfg config.Config) []settings.Definition {
 		{Key: "auto_queue_genres", Label: "Seed genres", Description: "Comma-separated genres used by the specific artists or genres strategy.", Category: "Auto-queue", Type: "text", Value: ""},
 		{Key: "auto_queue_depth", Label: "Tracks kept ahead", Description: "Number of automatically selected tracks to keep waiting behind the current track.", Category: "Auto-queue", Type: "number", Value: "3"},
 		{Key: "auto_queue_active_seconds", Label: "Active session window", Description: "Seconds since a signed-in browser checked in to influence recommendations.", Category: "Auto-queue", Type: "number", Value: "300"},
-		{Key: "audio_device", Label: "Audio device", Description: "mpv/ALSA output device.", Category: "Playback", Type: "text", Value: cfg.AudioDevice, RestartRequired: true},
+		{Key: "audio_device", Label: "Audio device", Description: "Preferred mpv output. Use the Audio panel to switch immediately; this text field also accepts advanced custom devices.", Category: "Playback", Type: "text", Value: cfg.AudioDevice, RestartRequired: true},
+		{Key: "local_fallback_audio_device", Label: "Local fallback output", Description: "Used when a preferred Bluetooth speaker disconnects.", Category: "Playback", Type: "text", Value: "auto"},
 		{Key: "update_channel", Label: "Release channel", Description: "Stable release or rolling edge build.", Category: "Service", Type: "select", Value: "stable", Options: []string{"stable", "edge"}},
 		{Key: "player_enabled", Label: "Player enabled", Description: "Run the Raspberry Pi audio player.", Category: "Playback", Type: "boolean", Value: fmt.Sprint(cfg.PlayerEnabled), RestartRequired: true},
 		{Key: "player_backend", Label: "Player backend", Description: "Audio engine used by the daemon.", Category: "Playback", Type: "select", Value: cfg.PlayerBackend, Options: []string{"mpv", "fake"}, RestartRequired: true},

@@ -27,7 +27,7 @@ sudo ./install-dependencies.sh
 ```
 
 The script installs `mpv`, `yt-dlp`, Deno for YouTube's JavaScript challenges,
-ALSA tools, SQLite tooling, NetworkManager, `dnsmasq-base`, `ethtool`, Avahi, `curl`, `jq`,
+ALSA tools, BlueZ, BlueALSA, SQLite tooling, NetworkManager, `dnsmasq-base`, `ethtool`, Avahi, `curl`, `jq`,
 and service utilities. It is idempotent and can be run again after OS upgrades.
 Go is intentionally not installed on the Pi.
 
@@ -44,6 +44,11 @@ Stop the tone with Ctrl-C. Record the intended ALSA/mpv device in
 `RASPI_MEDIA_PLAYER_AUDIO_DEVICE`; the supplied default is an example and may
 not match USB DACs, HDMI, or newer Pi models.
 
+Bluetooth speakers can be paired later from Admin → Audio output. The Pi needs
+a Bluetooth adapter. Local audio works without one. The installation enables
+`bluetooth.service` and `bluealsa.service`; if either service cannot start,
+Admin reports the unavailable dependency while local output remains usable.
+
 ## 3. Deploy the application
 
 From the repository on the development machine:
@@ -52,7 +57,8 @@ From the repository on the development machine:
 TARGET=user@jukebox.local make deploy-pi
 ```
 
-This cross-compiles both Linux/ARM64 binaries, uploads a temporary bundle,
+This cross-compiles the three Linux/ARM64 binaries, uploads a temporary bundle,
+checks and installs any missing Pi dependencies,
 checks NetworkManager and the Wi-Fi adapter, installs the playback and network
 services, preserves existing configuration, validates it, and starts them.
 The first successful deployment sets the OS hostname to `jukebox-<id>`, where

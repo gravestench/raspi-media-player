@@ -144,6 +144,20 @@
     <section id="account-page" class="dashboard-section app-page" data-page="account" hidden aria-labelledby="account-heading"><div class="section-label dark">YOUR LISTENING</div><h2 id="account-heading">Account</h2><div id="account-dashboard" class="dashboard-grid"></div></section>
     <section id="admin-page" class="dashboard-section app-page" data-page="admin" hidden aria-labelledby="admin-heading">
       <div class="section-label dark">HOUSE CONTROLS</div><h2 id="admin-heading">Administration</h2><p>Only administrators can see or change these settings.</p>
+      <section class="settings-group audio-panel" aria-labelledby="audio-heading">
+        <h3 id="audio-heading">Audio output</h3>
+        <p id="audio-status" class="admin-note" role="status">Checking audio devices…</p>
+        <p id="audio-active" class="admin-note"></p>
+        <div class="audio-choices">
+          <label><span>Preferred output</span><select id="audio-preferred"></select></label>
+          <label><span>Local fallback</span><select id="audio-fallback"></select></label>
+        </div>
+        <p class="admin-note">When a Bluetooth speaker disconnects, the Pi retries it and plays through the local fallback. It switches back when the speaker reconnects.</p>
+        <div class="audio-bluetooth-heading"><h4>Bluetooth speakers</h4><button id="audio-scan" class="button button-quiet dark-text" type="button">Scan nearby</button></div>
+        <p id="audio-bluetooth-status" class="admin-note" role="status"></p>
+        <div id="audio-devices" class="audio-devices"></div>
+        <p class="admin-note">Put the speaker in pairing mode before scanning. Speakers that require entering a PIN or accepting a code need to be paired outside this screen.</p>
+      </section>
       <section class="settings-group update-panel" aria-labelledby="update-heading">
         <h3 id="update-heading">Software update</h3>
         <p id="update-installed" class="admin-note">Checking the installed version…</p>

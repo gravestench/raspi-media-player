@@ -57,9 +57,15 @@ func (m *BluetoothManager) Status(ctx context.Context) (BluetoothStatus, error) 
 		return state, nil
 	}
 	state.Available = true
+	serviceCtx, cancel := context.WithTimeout(ctx, 2*time.Second)
+	defer cancel()
+	service := exec.CommandContext(serviceCtx, "systemctl", "is-active", "--quiet", "bluealsa.service")
+	if err := service.Run(); err != nil {
+		state.Error = "BlueALSA service unavailable; Bluetooth audio playback is disabled"
+	}
 	listed, err := m.run(ctx, "devices")
 	if err != nil {
-		return state, errors.New("Bluetooth device list unavailable")
+		return state, errors.New("bluetooth device list unavailable")
 	}
 	for _, line := range strings.Split(listed, "\n") {
 		parts := strings.SplitN(strings.TrimSpace(line), " ", 3)
@@ -84,7 +90,7 @@ func (m *BluetoothManager) Scan(ctx context.Context) (BluetoothStatus, error) {
 	// BlueZ scans for the requested duration, then stops discovery on command exit.
 	_, err := m.run(ctx, "--timeout", "10", "scan", "on")
 	if err != nil && !errors.Is(err, context.DeadlineExceeded) {
-		return BluetoothStatus{}, errors.New("Bluetooth scan failed")
+		return BluetoothStatus{}, errors.New("bluetooth scan failed")
 	}
 	return m.Status(ctx)
 }
@@ -95,7 +101,7 @@ func (m *BluetoothManager) device(ctx context.Context, address string) (Bluetoot
 	}
 	output, err := m.run(ctx, "info", address)
 	if err != nil {
-		return BluetoothDevice{}, errors.New("Bluetooth device unavailable")
+		return BluetoothDevice{}, errors.New("bluetooth device unavailable")
 	}
 	device := BluetoothDevice{Address: address}
 	for _, raw := range strings.Split(output, "\n") {
@@ -111,6 +117,8 @@ func (m *BluetoothManager) device(ctx context.Context, address string) (Bluetoot
 			device.Trusted = true
 		case line == "Connected: yes":
 			device.Connected = true
+		case strings.HasPrefix(line, "Icon:") && (strings.Contains(strings.ToLower(line), "audio-card") || strings.Contains(strings.ToLower(line), "audio-headset") || strings.Contains(strings.ToLower(line), "audio-headphones")):
+			device.Audio = true
 		case strings.HasPrefix(line, "UUID:") && (strings.Contains(strings.ToLower(line), "0000110b-") || strings.Contains(strings.ToLower(line), "audio sink")):
 			device.Audio = true
 		}
@@ -160,10 +168,10 @@ func (m *BluetoothManager) mutate(ctx context.Context, address, command, success
 	defer cancel()
 	output, err := m.run(ctx, command, address)
 	if err != nil {
-		return fmt.Errorf("Bluetooth %s failed", command)
+		return fmt.Errorf("bluetooth %s failed", command)
 	}
 	if !strings.Contains(strings.ToLower(output), success) {
-		return fmt.Errorf("Bluetooth %s did not complete", command)
+		return fmt.Errorf("bluetooth %s did not complete", command)
 	}
 	return nil
 }

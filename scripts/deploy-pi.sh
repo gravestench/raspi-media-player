@@ -18,6 +18,7 @@ scp "$BINARY" \
     "$PROJECT_ROOT/deploy/raspi-media-player.default" \
     "$PROJECT_ROOT/deploy/raspi-media-player-networkd.service" \
     "$PROJECT_ROOT/deploy/raspi-media-player-maintd.service" \
+    "$PROJECT_ROOT/scripts/install-dependencies.sh" \
     "$PROJECT_ROOT/scripts/service-manager.sh" \
 	"$PROJECT_ROOT/scripts/network-preflight.sh" \
 	"$PROJECT_ROOT/scripts/network-identity.sh" \
@@ -27,6 +28,7 @@ scp "$BINARY" \
 
 ssh -t "$TARGET" "\
 set -eu; \
+sudo sh '$REMOTE_STAGE/install-dependencies.sh' --check || sudo sh '$REMOTE_STAGE/install-dependencies.sh'; \
 sudo sh '$REMOTE_STAGE/service-manager.sh' upgrade '$REMOTE_STAGE'; \
 sudo systemctl is-active --quiet raspi-media-player-networkd.service; \
 sudo service raspi-media-player status; \

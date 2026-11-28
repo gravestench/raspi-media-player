@@ -61,6 +61,12 @@ seed genres. Depth is 1–20; the active-session window is 30–3600 seconds.
 Voting exposes enabled state, active-listener window, vote expiration, and
 required percentage. YouTube exposes search enablement and result count.
 
+The Audio output panel changes the running `mpv` output and saves `audio_device`
+as the preferred output. `local_fallback_audio_device` defaults to `auto` and is
+used while a preferred Bluetooth speaker is disconnected. The Playback text
+setting for `audio_device` remains available for advanced custom `mpv` devices;
+the selector shows discovered local outputs and paired Bluetooth speakers.
+
 ## Secret handling
 
 `lastfm_api_key` is a secret setting. The Admin API returns only whether it is

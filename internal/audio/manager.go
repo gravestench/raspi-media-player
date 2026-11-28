@@ -134,7 +134,7 @@ func (m *Manager) Status(ctx context.Context) (Status, error) {
 	}
 	local := []player.AudioDevice{{Name: "auto", Description: "System default"}}
 	for _, device := range devices {
-		if device.Name != "auto" && bluetoothAddress(device.Name) == "" {
+		if device.Name != "auto" && !strings.HasPrefix(device.Name, "alsa/bluealsa") {
 			local = append(local, device)
 		}
 	}
@@ -161,7 +161,7 @@ func (m *Manager) validLocal(ctx context.Context, name string) bool {
 		return false
 	}
 	for _, device := range devices {
-		if device.Name == name && bluetoothAddress(name) == "" {
+		if device.Name == name && !strings.HasPrefix(name, "alsa/bluealsa") {
 			return true
 		}
 	}
@@ -221,6 +221,10 @@ func (m *Manager) Reconcile(ctx context.Context) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	active := m.currentActive()
+	if current, err := m.Output.CurrentAudioDevice(ctx); err == nil && current != "" {
+		active = current
+		m.active = current
+	}
 	address := bluetoothAddress(preferred)
 	if address == "" {
 		if active != preferred {
@@ -235,10 +239,10 @@ func (m *Manager) Reconcile(ctx context.Context) error {
 	connected := false
 	for _, device := range state.Devices {
 		if device.Address == address && device.Audio && device.Paired {
-			connected = device.Connected
+			connected = device.Connected && state.Error == ""
 		}
 	}
-	if !connected && m.Bluetooth != nil && !m.now().Before(m.nextAttempt) {
+	if !connected && m.Bluetooth != nil && state.Error == "" && !m.now().Before(m.nextAttempt) {
 		if err := m.Bluetooth.BluetoothConnect(ctx, address); err == nil {
 			connected = true
 			m.failures = 0

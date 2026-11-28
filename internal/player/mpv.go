@@ -340,6 +340,17 @@ func (m *MPV) AudioDevices(ctx context.Context) ([]AudioDevice, error) {
 func (m *MPV) SetAudioDevice(ctx context.Context, name string) error {
 	return m.send(ctx, []any{"set_property", "audio-device", name})
 }
+func (m *MPV) CurrentAudioDevice(ctx context.Context) (string, error) {
+	value, err := m.sendResult(ctx, []any{"get_property", "audio-device"})
+	if err != nil {
+		return "", err
+	}
+	name, ok := value.(string)
+	if !ok {
+		return "", errors.New("mpv returned an invalid audio device")
+	}
+	return name, nil
+}
 
 func (m *MPV) Load(ctx context.Context, value string) error {
 	m.mu.Lock()

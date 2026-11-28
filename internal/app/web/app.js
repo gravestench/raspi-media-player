@@ -285,7 +285,7 @@ function navigate() {
   document.querySelectorAll('.app-page').forEach(section => { section.hidden = section.dataset.page !== page; });
   document.querySelectorAll('.primary-nav a,.mobile-nav a').forEach(link => link.classList.toggle('active', link.getAttribute('href') === `#${page}`));
   if (page === 'account') loadAccount();
-  if (page === 'admin') { loadAdmin(); loadNetwork(); loadUpdates(); }
+  if (page === 'admin') { loadAdmin(); loadNetwork(); loadUpdates(); loadAudio(); }
   document.querySelector('main')?.focus({ preventScroll: true });
 }
 
@@ -318,6 +318,79 @@ async function loadAdmin() {
     renderAdminUsers(usersBody.users || []);
   } catch (error) { root.textContent = error.message; }
 }
+
+function audioName(name, status) {
+  if (name === 'auto') return 'System default';
+  const local = status.local_devices?.find(device => device.name === name);
+  if (local) return local.description || local.name;
+  const speaker = status.bluetooth?.devices?.find(device => `alsa/bluealsa:DEV=${device.address},PROFILE=a2dp` === name);
+  return speaker ? speaker.name || speaker.address : name;
+}
+function fillAudioChoices(select, status, includeBluetooth, selected) {
+  select.replaceChildren();
+  const options = [...(status.local_devices || [])];
+  if (includeBluetooth) (status.bluetooth?.devices || []).filter(device => device.audio && device.paired).forEach(device => options.push({ name:`alsa/bluealsa:DEV=${device.address},PROFILE=a2dp`, description:device.name || device.address }));
+  if (selected && !options.some(device => device.name === selected)) options.push({ name:selected, description:`Configured: ${selected}` });
+  options.forEach(device => { const option = document.createElement('option'); option.value = device.name; option.textContent = device.description || device.name; select.append(option); });
+  select.value = selected;
+}
+function renderAudio(status) {
+  state.audio = status;
+  $('#audio-status').textContent = `Preferred: ${audioName(status.preferred,status)} · Local fallback: ${audioName(status.fallback,status)}`;
+  $('#audio-active').textContent = `Playing through: ${audioName(status.active,status)}${status.active !== status.preferred ? ' (fallback)' : ''}`;
+  fillAudioChoices($('#audio-preferred'),status,true,status.preferred);
+  fillAudioChoices($('#audio-fallback'),status,false,status.fallback);
+  $('#audio-bluetooth-status').textContent = status.bluetooth?.error || (status.bluetooth?.available ? 'Select a paired speaker as the preferred output.' : 'Bluetooth adapter unavailable; local outputs remain available.');
+  const root = $('#audio-devices'); root.replaceChildren();
+  const speakers = (status.bluetooth?.devices || []).filter(device => device.audio);
+  speakers.forEach(device => {
+    const row = document.createElement('div'); row.className = 'audio-device-row';
+    const details = document.createElement('div'); details.className = 'audio-device-info';
+    const title = document.createElement('strong'); title.textContent = device.name || device.address;
+    const sub = document.createElement('small'); sub.textContent = `${device.address} · ${device.connected ? 'Connected' : device.paired ? 'Paired' : 'Not paired'}`;
+    details.append(title,sub); row.append(details);
+    const buttons = document.createElement('div'); buttons.className = 'audio-device-actions';
+    if (!device.paired) buttons.append(actionButton('Pair', `Pair ${device.name || device.address}`, event => audioDeviceAction(event.currentTarget,'pair',device.address)));
+    else {
+      if (!device.connected) buttons.append(actionButton('Connect', `Connect ${device.name || device.address}`, event => audioDeviceAction(event.currentTarget,'connect',device.address)));
+      else buttons.append(actionButton('Disconnect', `Disconnect ${device.name || device.address}`, event => audioDeviceAction(event.currentTarget,'disconnect',device.address)));
+      buttons.append(actionButton('Forget', `Forget ${device.name || device.address}`, event => audioDeviceAction(event.currentTarget,'device',device.address)));
+    }
+    row.append(buttons); root.append(row);
+  });
+  if (!speakers.length) root.textContent = 'No audio speakers found. Put one in pairing mode and scan nearby.';
+}
+async function loadAudio() {
+  try { renderAudio(await api('/api/v1/admin/audio')); }
+  catch (error) { $('#audio-status').textContent = `Audio controls unavailable: ${error.message}`; $('#audio-active').textContent = ''; $('#audio-bluetooth-status').textContent = ''; $('#audio-devices').replaceChildren(); }
+}
+async function audioDeviceAction(button,operation,address) {
+  button.disabled = true;
+  try {
+    const path = operation === 'device' ? 'device' : operation;
+    const method = operation === 'device' ? 'DELETE' : 'POST';
+    renderAudio(await api(`/api/v1/admin/audio/${path}`,{method,body:JSON.stringify({address})}));
+    showToast(`${operation === 'device' ? 'Forgot' : operation === 'pair' ? 'Paired' : operation === 'connect' ? 'Connected' : 'Disconnected'} Bluetooth speaker.`);
+  } catch (error) { $('#audio-bluetooth-status').textContent = error.message; button.disabled = false; }
+}
+$('#audio-preferred').addEventListener('change',async event => {
+  const select = event.currentTarget; select.disabled = true;
+  try { renderAudio(await api('/api/v1/admin/audio/output',{method:'PUT',body:JSON.stringify({name:select.value})})); showToast('Preferred audio output saved.'); }
+  catch (error) { showToast(error.message); await loadAudio(); }
+  finally { select.disabled = false; }
+});
+$('#audio-fallback').addEventListener('change',async event => {
+  const select = event.currentTarget; select.disabled = true;
+  try { renderAudio(await api('/api/v1/admin/audio/fallback',{method:'PUT',body:JSON.stringify({name:select.value})})); showToast('Local fallback saved.'); }
+  catch (error) { showToast(error.message); await loadAudio(); }
+  finally { select.disabled = false; }
+});
+$('#audio-scan').addEventListener('click',async event => {
+  const button = event.currentTarget; button.disabled = true; $('#audio-bluetooth-status').textContent = 'Scanning for nearby speakers…';
+  try { renderAudio(await api('/api/v1/admin/audio/scan')); }
+  catch (error) { $('#audio-bluetooth-status').textContent = `Scan failed: ${error.message}`; }
+  finally { button.disabled = false; }
+});
 
 async function loadUpdates() {
   try {

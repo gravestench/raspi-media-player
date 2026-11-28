@@ -19,6 +19,25 @@ when using HDMI, USB, or another sound card. Streaming uses a configurable
 20-second cache by default. The test suite uses the deterministic `fake` backend
 and never emits sound.
 
+## Admin audio output
+
+The Admin **Audio output** panel lists local outputs reported by `mpv` and nearby
+Bluetooth speakers. Choose a preferred output and a local fallback. The choice
+applies to the running player and is saved for the next start. For Bluetooth,
+put the speaker in pairing mode, scan nearby, pair it, then select it as the
+preferred output. The Pi uses BlueZ and BlueALSA. Bluetooth audio is sent to
+the A2DP sink through `alsa/bluealsa:DEV=<MAC>,PROFILE=a2dp`.
+
+If the preferred speaker disconnects, the player tries to reconnect and uses
+the local fallback meanwhile. It retries with increasing delay and returns to
+the preferred speaker after reconnection. A missing adapter or stopped BlueALSA
+service does not prevent local output selection. Pairing that needs a PIN or
+code confirmation must be completed outside this unattended Admin flow.
+
+The Playback `audio_device` text setting remains available for advanced `mpv`
+device names, including a custom PipeWire output. The Admin selector accepts
+discovered local devices and paired Bluetooth speakers.
+
 ## Behavior
 
 - The first playable queued item loads automatically.

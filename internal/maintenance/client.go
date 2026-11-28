@@ -26,7 +26,7 @@ func NewClient(path string) *Client {
 	transport := &http.Transport{DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
 		return (&net.Dialer{}).DialContext(ctx, "unix", path)
 	}}
-	return &Client{http: &http.Client{Transport: transport, Timeout: 20 * time.Second}}
+	return &Client{http: &http.Client{Transport: transport, Timeout: 35 * time.Second}}
 }
 
 func (c *Client) Status(ctx context.Context) (UpdateStatus, error) {
@@ -101,6 +101,12 @@ func (c *Client) request(ctx context.Context, method, path string, body any, res
 	defer response.Body.Close()
 	if response.StatusCode < 200 || response.StatusCode >= 300 {
 		message, _ := io.ReadAll(io.LimitReader(response.Body, 1024))
+		var detail struct {
+			Error string `json:"error"`
+		}
+		if json.Unmarshal(message, &detail) == nil && detail.Error != "" {
+			return &HTTPError{Status: response.StatusCode, Text: detail.Error}
+		}
 		return &HTTPError{Status: response.StatusCode, Text: strings.TrimSpace(string(message))}
 	}
 	if result != nil {

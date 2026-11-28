@@ -155,6 +155,9 @@ func TestUpdaterRejectsConcurrentInstall(t *testing.T) {
 func TestUpdaterStartInstallReturnsBeforeRestartAndRejectsDuplicate(t *testing.T) {
 	updater, candidate, runner, _, _, _, cleanup := transactionFixture(t, false)
 	defer cleanup()
+	if err := updater.saveStatus(UpdateStatus{Phase: "complete", ToVersion: "v1.2.2"}); err != nil {
+		t.Fatal(err)
+	}
 	entered := make(chan struct{})
 	release := make(chan struct{})
 	originalRun := runner.run
@@ -167,6 +170,9 @@ func TestUpdaterStartInstallReturnsBeforeRestartAndRejectsDuplicate(t *testing.T
 	}
 	if err := updater.StartInstall(context.Background(), candidate); err != nil {
 		t.Fatal(err)
+	}
+	if status := updater.Status(); status.Phase == "complete" || status.Phase == "idle" {
+		t.Fatalf("stale status returned after starting upgrade: %#v", status)
 	}
 	select {
 	case <-entered:
@@ -195,6 +201,32 @@ func TestUpdaterUsesConfiguredListenPortForHealthCheck(t *testing.T) {
 	updater := &Updater{Paths: Paths{DefaultsPath: defaults}}
 	if got := updater.healthURL(); got != "http://127.0.0.1:9090/api/v1/version" {
 		t.Fatalf("health URL = %q", got)
+	}
+}
+
+func TestUpdaterAtomicHelperReplacement(t *testing.T) {
+	directory := t.TempDir()
+	source := filepath.Join(directory, "new")
+	target := filepath.Join(directory, "active")
+	if err := os.WriteFile(source, []byte("new helper"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(target, []byte("old helper"), 0755); err != nil {
+		t.Fatal(err)
+	}
+	if err := copyFileAtomic(source, target, 0755); err != nil {
+		t.Fatal(err)
+	}
+	contents, err := os.ReadFile(target)
+	if err != nil || string(contents) != "new helper" {
+		t.Fatalf("helper=%q err=%v", contents, err)
+	}
+	info, err := os.Stat(target)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if info.Mode().Perm() != 0755 {
+		t.Fatalf("mode=%v", info.Mode())
 	}
 }
 

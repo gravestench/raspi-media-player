@@ -47,6 +47,8 @@ fi
 
 PACKAGES="
 alsa-utils
+bluez
+bluez-alsa-utils
 avahi-daemon
 ca-certificates
 curl
@@ -54,6 +56,7 @@ dnsmasq-base
 ethtool
 ffmpeg
 jq
+libasound2-plugin-bluez
 lsb-base
 mpv
 network-manager
@@ -79,7 +82,7 @@ if [ "$MODE" = check ]; then
     fi
 
     missing_commands=""
-    for command_name in aplay curl deno dnsmasq ethtool ffmpeg hostnamectl jq mpv nmcli sqlite3 start-stop-daemon systemctl yt-dlp; do
+    for command_name in aplay bluetoothctl bluealsa curl deno dnsmasq ethtool ffmpeg hostnamectl jq mpv nmcli sqlite3 start-stop-daemon systemctl yt-dlp; do
         if ! command -v "$command_name" >/dev/null 2>&1; then
             missing_commands="$missing_commands $command_name"
         fi

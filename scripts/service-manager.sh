@@ -77,11 +77,18 @@ install_assets() {
     install -m 0755 "$network_preflight_asset" "$NETWORK_PREFLIGHT_PATH"
     install -m 0755 "$network_identity_asset" "$NETWORK_IDENTITY_PATH"
     install -m 0644 "$network_service_asset" "$NETWORK_SERVICE_PATH"
-    install -m 0755 "$maint_binary_asset" "$MAINT_BINARY_PATH"
+    # The maintenance daemon performs upgrades itself. Replace its executable
+    # by rename so a running copy can finish the transaction.
+    maint_next=$MAINT_BINARY_PATH.new.$$
+    install -m 0755 "$maint_binary_asset" "$maint_next"
+    mv -f "$maint_next" "$MAINT_BINARY_PATH"
     install -m 0644 "$maint_service_asset" "$MAINT_SERVICE_PATH"
     install -d -m 0700 /var/lib/$MAINT_NAME
     "$NETWORK_IDENTITY_PATH"
     systemctl daemon-reload
+    systemctl enable bluetooth.service bluealsa.service
+    systemctl start bluetooth.service || echo "Bluetooth service could not start; local audio remains available." >&2
+    systemctl start bluealsa.service || echo "BlueALSA service could not start; local audio remains available." >&2
     systemctl enable "$NETWORK_NAME.service"
     systemctl enable "$MAINT_NAME.service"
     systemctl start "$MAINT_NAME.service"
