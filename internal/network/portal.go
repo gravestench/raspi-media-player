@@ -38,11 +38,13 @@ func startCaptive(ctx context.Context, device string) (*captiveSession, error) {
 	processCtx, cancel := context.WithCancel(ctx)
 	command := exec.CommandContext(processCtx, "dnsmasq",
 		"--keep-in-foreground", "--no-resolv", "--no-hosts", "--bind-dynamic",
+		"--leasefile-ro", "--log-facility=-",
 		"--interface="+device, "--listen-address="+HotspotAddress,
 		"--dhcp-range=10.42.0.50,10.42.0.200,255.255.255.0,12h",
 		"--dhcp-option=option:router,"+HotspotAddress,
 		"--dhcp-option=option:dns-server,"+HotspotAddress,
 		"--address=/#/"+HotspotAddress)
+	command.Stderr = log.Writer()
 	if err := command.Start(); err != nil {
 		cancel()
 		return nil, err
