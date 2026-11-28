@@ -42,3 +42,12 @@ type Player interface {
 	Events() <-chan Event
 	Close() error
 }
+
+type AudioDevice struct {
+	Name        string `json:"name"`
+	Description string `json:"description"`
+}
+type OutputController interface {
+	AudioDevices(context.Context) ([]AudioDevice, error)
+	SetAudioDevice(context.Context, string) error
+}
