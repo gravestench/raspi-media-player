@@ -33,7 +33,7 @@ func main() {
 		os.Exit(1)
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
-	server := &maintenance.Server{Upgrades: &maintenance.Updater{}}
+	server := &maintenance.Server{Upgrades: &maintenance.Updater{}, Bluetooth: &maintenance.BluetoothManager{}}
 	err = server.ServeUnix(ctx, maintenance.SocketPath, groupID)
 	stop()
 	if err != nil {

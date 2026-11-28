@@ -45,6 +45,32 @@ func (c *Client) Install(ctx context.Context, channel, version, commit string) e
 	return c.request(ctx, http.MethodPost, "/update/install", map[string]string{"channel": channel, "version": version, "commit": commit}, nil)
 }
 
+func (c *Client) BluetoothStatus(ctx context.Context) (BluetoothStatus, error) {
+	var result BluetoothStatus
+	err := c.request(ctx, http.MethodGet, "/bluetooth/status", nil, &result)
+	return result, err
+}
+func (c *Client) BluetoothScan(ctx context.Context) (BluetoothStatus, error) {
+	var result BluetoothStatus
+	err := c.request(ctx, http.MethodPost, "/bluetooth/scan", nil, &result)
+	return result, err
+}
+func (c *Client) BluetoothPair(ctx context.Context, address string) error {
+	return c.bluetoothAction(ctx, "pair", address)
+}
+func (c *Client) BluetoothConnect(ctx context.Context, address string) error {
+	return c.bluetoothAction(ctx, "connect", address)
+}
+func (c *Client) BluetoothDisconnect(ctx context.Context, address string) error {
+	return c.bluetoothAction(ctx, "disconnect", address)
+}
+func (c *Client) BluetoothForget(ctx context.Context, address string) error {
+	return c.bluetoothAction(ctx, "forget", address)
+}
+func (c *Client) bluetoothAction(ctx context.Context, operation, address string) error {
+	return c.request(ctx, http.MethodPost, "/bluetooth/"+operation, map[string]string{"address": address}, nil)
+}
+
 type HTTPError struct {
 	Status int
 	Text   string

@@ -20,11 +20,76 @@ type UpgradeOperations interface {
 }
 
 type Server struct {
-	Upgrades UpgradeOperations
+	Upgrades  UpgradeOperations
+	Bluetooth BluetoothOperations
+}
+
+type BluetoothOperations interface {
+	Status(context.Context) (BluetoothStatus, error)
+	Scan(context.Context) (BluetoothStatus, error)
+	Pair(context.Context, string) error
+	Connect(context.Context, string) error
+	Disconnect(context.Context, string) error
+	Forget(context.Context, string) error
 }
 
 func (s *Server) Handler() http.Handler {
 	mux := http.NewServeMux()
+	mux.HandleFunc("GET /bluetooth/status", func(w http.ResponseWriter, r *http.Request) {
+		if s.Bluetooth == nil {
+			writeHelperError(w, http.StatusServiceUnavailable, "Bluetooth unavailable")
+			return
+		}
+		status, err := s.Bluetooth.Status(r.Context())
+		if err != nil {
+			writeHelperError(w, http.StatusServiceUnavailable, "Bluetooth status unavailable")
+			return
+		}
+		writeHelperJSON(w, http.StatusOK, status)
+	})
+	mux.HandleFunc("POST /bluetooth/scan", func(w http.ResponseWriter, r *http.Request) {
+		if s.Bluetooth == nil {
+			writeHelperError(w, http.StatusServiceUnavailable, "Bluetooth unavailable")
+			return
+		}
+		status, err := s.Bluetooth.Scan(r.Context())
+		if err != nil {
+			writeHelperError(w, http.StatusServiceUnavailable, "Bluetooth scan failed")
+			return
+		}
+		writeHelperJSON(w, http.StatusOK, status)
+	})
+	for _, operation := range []struct {
+		path string
+		run  func(context.Context, string) error
+	}{
+		{"pair", func(ctx context.Context, address string) error { return s.Bluetooth.Pair(ctx, address) }},
+		{"connect", func(ctx context.Context, address string) error { return s.Bluetooth.Connect(ctx, address) }},
+		{"disconnect", func(ctx context.Context, address string) error { return s.Bluetooth.Disconnect(ctx, address) }},
+		{"forget", func(ctx context.Context, address string) error { return s.Bluetooth.Forget(ctx, address) }},
+	} {
+		mux.HandleFunc("POST /bluetooth/"+operation.path, func(w http.ResponseWriter, r *http.Request) {
+			if s.Bluetooth == nil {
+				writeHelperError(w, http.StatusServiceUnavailable, "Bluetooth unavailable")
+				return
+			}
+			var request struct {
+				Address string `json:"address"`
+			}
+			if !decodeHelperJSON(w, r, &request) {
+				return
+			}
+			if !validBluetoothAddress(request.Address) {
+				writeHelperError(w, http.StatusBadRequest, "invalid Bluetooth address")
+				return
+			}
+			if err := operation.run(r.Context(), request.Address); err != nil {
+				writeHelperError(w, http.StatusConflict, err.Error())
+				return
+			}
+			writeHelperJSON(w, http.StatusOK, map[string]string{"status": "ok"})
+		})
+	}
 	mux.HandleFunc("GET /update/status", func(w http.ResponseWriter, _ *http.Request) {
 		writeHelperJSON(w, http.StatusOK, s.Upgrades.Status())
 	})
