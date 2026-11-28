@@ -47,7 +47,7 @@ func startCaptive(ctx context.Context, device string) (*captiveSession, error) {
 		cancel()
 		return nil, err
 	}
-	listener, err := net.Listen("tcp", HotspotAddress+":80")
+	listener, err := (&net.ListenConfig{}).Listen(ctx, "tcp", HotspotAddress+":80")
 	if err != nil {
 		cancel()
 		_ = command.Wait()

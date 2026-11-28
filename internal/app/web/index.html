@@ -144,6 +144,18 @@
     <section id="account-page" class="dashboard-section app-page" data-page="account" hidden aria-labelledby="account-heading"><div class="section-label dark">YOUR LISTENING</div><h2 id="account-heading">Account</h2><div id="account-dashboard" class="dashboard-grid"></div></section>
     <section id="admin-page" class="dashboard-section app-page" data-page="admin" hidden aria-labelledby="admin-heading">
       <div class="section-label dark">HOUSE CONTROLS</div><h2 id="admin-heading">Administration</h2><p>Only administrators can see or change these settings.</p>
+      <section class="settings-group update-panel" aria-labelledby="update-heading">
+        <h3 id="update-heading">Software update</h3>
+        <p id="update-installed" class="admin-note">Checking the installed version…</p>
+        <div class="update-controls">
+          <label><span>Release channel</span><select id="update-channel"><option value="stable">Stable</option><option value="edge">Edge</option></select></label>
+          <button id="update-check" class="button button-quiet dark-text" type="button">Check for updates</button>
+        </div>
+        <p id="update-candidate" class="admin-note" role="status"></p>
+        <a id="update-release" class="admin-link" target="_blank" rel="noopener noreferrer" hidden>Read release notes ↗</a>
+        <button id="update-upgrade" class="button button-primary" type="button" hidden>Upgrade</button>
+        <p id="update-progress" class="admin-note" role="status" aria-live="polite"></p>
+      </section>
       <section class="settings-group network-panel" aria-labelledby="network-heading">
         <h3 id="network-heading">Wi-Fi connection</h3>
         <p id="network-status" role="status">Checking the Pi’s network…</p>

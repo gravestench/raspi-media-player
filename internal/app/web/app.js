@@ -1,4 +1,4 @@
-const state = { snapshot: null, queueSignature: '', session: null, pendingSignup: null, source: null, stations: [], playlists: [], enrichmentTitle: '', enrichmentGeneration: 0, artworkURL: '', setupStep: 0 };
+const state = { snapshot: null, queueSignature: '', session: null, pendingSignup: null, source: null, stations: [], playlists: [], enrichmentTitle: '', enrichmentGeneration: 0, artworkURL: '', setupStep: 0, updateCandidate: null, updatePolling: false };
 const $ = selector => document.querySelector(selector);
 
 function cookie(name) {
@@ -285,7 +285,7 @@ function navigate() {
   document.querySelectorAll('.app-page').forEach(section => { section.hidden = section.dataset.page !== page; });
   document.querySelectorAll('.primary-nav a,.mobile-nav a').forEach(link => link.classList.toggle('active', link.getAttribute('href') === `#${page}`));
   if (page === 'account') loadAccount();
-  if (page === 'admin') { loadAdmin(); loadNetwork(); }
+  if (page === 'admin') { loadAdmin(); loadNetwork(); loadUpdates(); }
   document.querySelector('main')?.focus({ preventScroll: true });
 }
 
@@ -312,12 +312,92 @@ async function loadAdmin() {
   const root = $('#admin-settings'); root.innerHTML = '<p class="loading-card">Loading configuration…</p>';
   try {
     const [settingsBody, usersBody] = await Promise.all([api('/api/v1/admin/settings'), api('/api/v1/admin/users')]); root.replaceChildren();
-    const groups = new Map(); settingsBody.settings.forEach(setting => { if (!groups.has(setting.category)) groups.set(setting.category, []); groups.get(setting.category).push(setting); });
+    const groups = new Map(); settingsBody.settings.filter(setting => setting.key !== 'update_channel').forEach(setting => { if (!groups.has(setting.category)) groups.set(setting.category, []); groups.get(setting.category).push(setting); });
     groups.forEach((items, category) => { const section = document.createElement('section'); section.className = 'settings-group'; const heading = document.createElement('h3'); heading.textContent = category; section.append(heading); items.forEach(setting => section.append(renderSetting(setting))); root.append(section); });
     const link = document.createElement('a'); link.href = settingsBody.links.lastfm_create_key; link.target = '_blank'; link.rel = 'noopener noreferrer'; link.textContent = 'Create a Last.fm API key ↗'; root.querySelector('.settings-group:nth-child(3)')?.append(link);
     renderAdminUsers(usersBody.users || []);
   } catch (error) { root.textContent = error.message; }
 }
+
+async function loadUpdates() {
+  try {
+    const value = await api('/api/v1/admin/update');
+    $('#update-installed').textContent = `Installed: ${value.installed.version}${value.installed.commit ? ` · ${value.installed.commit.slice(0, 12)}` : ''}`;
+    $('#update-channel').value = value.channel || 'stable';
+    renderUpdateStatus(value.status);
+    if (['checking', 'downloading', 'installing', 'rolling_back'].includes(value.status.phase)) {
+      pollUpdate();
+    } else {
+      await checkUpdates();
+    }
+  } catch (error) {
+    $('#update-installed').textContent = 'Software updates are unavailable on this installation.';
+    $('#update-candidate').textContent = '';
+    $('#update-upgrade').hidden = true;
+  }
+}
+
+async function checkUpdates() {
+  const button = $('#update-check'); button.disabled = true;
+  $('#update-candidate').textContent = 'Checking GitHub releases…';
+  $('#update-upgrade').hidden = true;
+  state.updateCandidate = null;
+  try {
+    const candidate = await api('/api/v1/admin/update/check', { method:'POST', body:JSON.stringify({ channel:$('#update-channel').value }) });
+    state.updateCandidate = candidate;
+    $('#update-candidate').textContent = candidate.newer
+      ? `${candidate.version} is available for ${candidate.channel}. Playback will pause during installation.`
+      : `${candidate.version} is available on ${candidate.channel}, but ${candidate.reason || 'it is not newer than the installed build'}.`;
+    $('#update-upgrade').hidden = !candidate.newer;
+    const link = $('#update-release');
+    try { const url = new URL(candidate.release_url); link.hidden = url.protocol !== 'https:' || url.hostname !== 'github.com'; if (!link.hidden) link.href = url.href; }
+    catch { link.hidden = true; }
+  } catch (error) {
+    $('#update-candidate').textContent = `Could not check releases: ${error.message}`;
+    $('#update-release').hidden = true;
+  } finally { button.disabled = false; }
+}
+
+function renderUpdateStatus(status) {
+  const phase = status?.phase || 'idle';
+  const messages = { checking:'Checking release identity…', downloading:'Downloading and verifying the release…', installing:'Installing and restarting the jukebox…', rolling_back:'The new version failed; restoring the previous installation…', complete:`Upgrade to ${status?.to_version || 'the new version'} completed.`, rolled_back:`Upgrade failed and the previous version was restored. ${status?.error || ''}`, failed:`Upgrade failed. ${status?.error || ''}` };
+  $('#update-progress').textContent = messages[phase] || '';
+}
+
+async function pollUpdate() {
+  if (state.updatePolling) return;
+  state.updatePolling = true;
+  const deadline = Date.now() + 5 * 60 * 1000;
+  while (Date.now() < deadline) {
+    await new Promise(resolve => setTimeout(resolve, 1500));
+    try {
+      const value = await api('/api/v1/admin/update');
+      $('#update-installed').textContent = `Installed: ${value.installed.version}${value.installed.commit ? ` · ${value.installed.commit.slice(0, 12)}` : ''}`;
+      renderUpdateStatus(value.status);
+      if (['complete', 'rolled_back', 'failed'].includes(value.status.phase)) {
+        state.updatePolling = false;
+        await checkUpdates();
+        return;
+      }
+    } catch { $('#update-progress').textContent = 'Reconnecting while the jukebox restarts…'; }
+  }
+  state.updatePolling = false;
+  $('#update-progress').textContent = 'Upgrade status is taking longer than expected. Refresh Admin to check the result.';
+}
+
+$('#update-channel').addEventListener('change', checkUpdates);
+$('#update-check').addEventListener('click', checkUpdates);
+$('#update-upgrade').addEventListener('click', async () => {
+  const candidate = state.updateCandidate;
+  if (!candidate?.newer || !confirm(`Upgrade the jukebox to ${candidate.version}? Playback and this page will briefly disconnect.`)) return;
+  const button = $('#update-upgrade'); button.disabled = true;
+  try {
+    await api('/api/v1/admin/update/install', { method:'POST', body:JSON.stringify({ channel:candidate.channel, version:candidate.version, commit:candidate.commit }) });
+    button.hidden = true;
+    $('#update-progress').textContent = 'Upgrade started. Waiting for the jukebox to restart…';
+    pollUpdate();
+  } catch (error) { showToast(error.message); button.disabled = false; }
+});
 
 async function loadNetwork() {
   const status = $('#network-status');

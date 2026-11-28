@@ -187,6 +187,17 @@ func TestUpdaterStartInstallReturnsBeforeRestartAndRejectsDuplicate(t *testing.T
 	t.Fatalf("background install did not complete: %#v", updater.Status())
 }
 
+func TestUpdaterUsesConfiguredListenPortForHealthCheck(t *testing.T) {
+	defaults := filepath.Join(t.TempDir(), "defaults")
+	if err := os.WriteFile(defaults, []byte("RASPI_MEDIA_PLAYER_ADDR=0.0.0.0:9090\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	updater := &Updater{Paths: Paths{DefaultsPath: defaults}}
+	if got := updater.healthURL(); got != "http://127.0.0.1:9090/api/v1/version" {
+		t.Fatalf("health URL = %q", got)
+	}
+}
+
 func TestUpdaterInstallsVerifiedBundleAndRecordsVersion(t *testing.T) {
 	updater, candidate, runner, version, binary, database, cleanup := transactionFixture(t, false)
 	defer cleanup()
@@ -240,7 +251,7 @@ func transactionFixture(t *testing.T, failUpgrade bool) (*Updater, Candidate, *r
 	version := new(atomic.Value)
 	version.Store("v1.2.2")
 	versionServer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		fmt.Fprintf(w, `{"version":%q,"commit":"deadbeefcafe"}`, version.Load())
+		_, _ = fmt.Fprintf(w, `{"version":%q,"commit":"deadbeefcafe"}`, version.Load())
 	}))
 	updater.Paths.HealthURL = versionServer.URL
 	runner.run = func(name string, args []string) error {
@@ -284,15 +295,15 @@ func updaterFixture(t *testing.T, archive []byte, checksum string) (*Updater, Ca
 	server = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case "/releases/latest":
-			fmt.Fprintf(w, `{"tag_name":"v1.2.3","html_url":"https://github.com/gravestench/raspi-media-player/releases/tag/v1.2.3","published_at":"2026-11-27T10:00:00Z","assets":[{"name":%q,"browser_download_url":%q},{"name":"checksums.txt","browser_download_url":%q}]}`, archiveName, server.URL+"/download/archive", server.URL+"/download/checksums")
+			_, _ = fmt.Fprintf(w, `{"tag_name":"v1.2.3","html_url":"https://github.com/gravestench/raspi-media-player/releases/tag/v1.2.3","published_at":"2026-11-27T10:00:00Z","assets":[{"name":%q,"browser_download_url":%q},{"name":"checksums.txt","browser_download_url":%q}]}`, archiveName, server.URL+"/download/archive", server.URL+"/download/checksums")
 		case "/commits/v1.2.3":
-			fmt.Fprint(w, `{"sha":"abc123def456"}`)
+			_, _ = fmt.Fprint(w, `{"sha":"abc123def456"}`)
 		case "/version":
-			fmt.Fprint(w, `{"version":"v1.2.2","commit":"deadbeefcafe"}`)
+			_, _ = fmt.Fprint(w, `{"version":"v1.2.2","commit":"deadbeefcafe"}`)
 		case "/download/archive":
-			w.Write(archive)
+			_, _ = w.Write(archive)
 		case "/download/checksums":
-			fmt.Fprintf(w, "%s  %s\n", checksum, archiveName)
+			_, _ = fmt.Fprintf(w, "%s  %s\n", checksum, archiveName)
 		default:
 			http.NotFound(w, r)
 		}
@@ -314,7 +325,7 @@ func bundleFixture(t *testing.T, version, kind string) []byte {
 	gzipWriter := gzip.NewWriter(&buffer)
 	tarWriter := tar.NewWriter(gzipWriter)
 	bundle := "raspi-media-player_" + version + "_linux_arm64/"
-	for _, name := range []string{"raspi-media-player-linux-arm64", "raspi-media-player-networkd-linux-arm64", "raspi-media-player.init", "raspi-media-player.default", "raspi-media-player-networkd.service", "network-preflight.sh", "network-identity.sh", "service-manager.sh", "diagnose.sh", "soak.sh"} {
+	for _, name := range []string{"raspi-media-player-linux-arm64", "raspi-media-player-networkd-linux-arm64", "raspi-media-player-maintd-linux-arm64", "raspi-media-player.init", "raspi-media-player.default", "raspi-media-player-networkd.service", "raspi-media-player-maintd.service", "network-preflight.sh", "network-identity.sh", "service-manager.sh", "diagnose.sh", "soak.sh"} {
 		data := []byte(name)
 		if err := tarWriter.WriteHeader(&tar.Header{Name: bundle + name, Mode: 0755, Size: int64(len(data)), Typeflag: tar.TypeReg}); err != nil {
 			t.Fatal(err)

@@ -22,20 +22,21 @@ func main() {
 		fmt.Fprintln(os.Stderr, "maintenance helper must run as root")
 		os.Exit(1)
 	}
-	serviceUser, err := user.Lookup("raspi-media-player")
+	serviceGroup, err := user.LookupGroup("raspi-media-player")
 	if err != nil {
-		slog.Error("service user unavailable", "error", err)
+		slog.Error("service group unavailable", "error", err)
 		os.Exit(1)
 	}
-	groupID, err := strconv.Atoi(serviceUser.Gid)
+	groupID, err := strconv.Atoi(serviceGroup.Gid)
 	if err != nil {
 		slog.Error("invalid service group", "error", err)
 		os.Exit(1)
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
-	defer stop()
 	server := &maintenance.Server{Upgrades: &maintenance.Updater{}}
-	if err := server.ServeUnix(ctx, maintenance.SocketPath, groupID); err != nil {
+	err = server.ServeUnix(ctx, maintenance.SocketPath, groupID)
+	stop()
+	if err != nil {
 		slog.Error("maintenance helper stopped", "error", err)
 		os.Exit(1)
 	}

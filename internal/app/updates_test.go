@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/dylanknuth/raspi-media-player/internal/maintenance"
+	"github.com/dylanknuth/raspi-media-player/internal/settings"
 )
 
 type fakeMaintenanceService struct {
@@ -37,7 +38,7 @@ func (f *fakeMaintenanceService) Install(_ context.Context, _, _, _ string) erro
 func TestUpdateAdminRequiresAuthenticationAndCSRF(t *testing.T) {
 	var logs bytes.Buffer
 	service := &fakeMaintenanceService{}
-	handler := testHandler(t, &logs, Options{SetupRequired: true, ArgonMemory: 1024, ArgonIterations: 1, Maintenance: service})
+	handler := testHandler(t, &logs, Options{SetupRequired: true, ArgonMemory: 1024, ArgonIterations: 1, Maintenance: service, Settings: []settings.Definition{{Key: "update_channel", Value: "stable"}}})
 	setup := authRequest(t, handler, http.MethodPost, "/api/v1/setup/complete", `{"username":"Admin","password":"admin-password","password_confirmation":"admin-password","access_mode":"open"}`, nil, "")
 	admin := decodeAuth(t, setup)
 	cookies := sessionCookies(setup)
@@ -47,11 +48,15 @@ func TestUpdateAdminRequiresAuthenticationAndCSRF(t *testing.T) {
 	if response := authRequest(t, handler, http.MethodPost, "/api/v1/admin/update/check", `{"channel":"stable"}`, cookies, ""); response.Code != http.StatusForbidden {
 		t.Fatalf("no CSRF status = %d", response.Code)
 	}
-	checked := authRequest(t, handler, http.MethodPost, "/api/v1/admin/update/check", `{"channel":"stable"}`, cookies, admin.CSRFToken)
-	if checked.Code != http.StatusOK || service.checked != "stable" || !bytes.Contains(checked.Body.Bytes(), []byte(`"newer":true`)) {
+	checked := authRequest(t, handler, http.MethodPost, "/api/v1/admin/update/check", `{"channel":"edge"}`, cookies, admin.CSRFToken)
+	if checked.Code != http.StatusOK || service.checked != "edge" || !bytes.Contains(checked.Body.Bytes(), []byte(`"newer":true`)) {
 		t.Fatalf("check failed: %d %s", checked.Code, checked.Body.String())
 	}
-	installed := authRequest(t, handler, http.MethodPost, "/api/v1/admin/update/install", `{"channel":"stable","version":"v1.2.3","commit":"abc123def456"}`, cookies, admin.CSRFToken)
+	status := authRequest(t, handler, http.MethodGet, "/api/v1/admin/update", "", cookies, "")
+	if status.Code != http.StatusOK || !bytes.Contains(status.Body.Bytes(), []byte(`"channel":"edge"`)) {
+		t.Fatalf("selected channel was not saved: %d %s", status.Code, status.Body.String())
+	}
+	installed := authRequest(t, handler, http.MethodPost, "/api/v1/admin/update/install", `{"channel":"edge","version":"v1.2.3","commit":"abc123def456"}`, cookies, admin.CSRFToken)
 	if installed.Code != http.StatusAccepted || service.install != 1 {
 		t.Fatalf("install failed: %d %s", installed.Code, installed.Body.String())
 	}
@@ -64,5 +69,23 @@ func TestUpdateAdminShowsHelperUnavailable(t *testing.T) {
 	response := authRequest(t, handler, http.MethodGet, "/api/v1/admin/update", "", sessionCookies(setup), "")
 	if response.Code != http.StatusServiceUnavailable || !bytes.Contains(response.Body.Bytes(), []byte("unavailable")) {
 		t.Fatalf("status = %d %s", response.Code, response.Body.String())
+	}
+}
+
+func TestUpdateChannelPersistsWhenGitHubCheckFails(t *testing.T) {
+	var logs bytes.Buffer
+	service := &fakeMaintenanceService{}
+	handler := testHandler(t, &logs, Options{SetupRequired: true, ArgonMemory: 1024, ArgonIterations: 1, Maintenance: service, Settings: []settings.Definition{{Key: "update_channel", Value: "stable"}}})
+	setup := authRequest(t, handler, http.MethodPost, "/api/v1/setup/complete", `{"username":"Admin","password":"admin-password","password_confirmation":"admin-password","access_mode":"open"}`, nil, "")
+	admin := decodeAuth(t, setup)
+	service.err = errors.New("GitHub unavailable")
+	checked := authRequest(t, handler, http.MethodPost, "/api/v1/admin/update/check", `{"channel":"edge"}`, sessionCookies(setup), admin.CSRFToken)
+	if checked.Code != http.StatusServiceUnavailable {
+		t.Fatalf("check status = %d", checked.Code)
+	}
+	service.err = nil
+	status := authRequest(t, handler, http.MethodGet, "/api/v1/admin/update", "", sessionCookies(setup), "")
+	if !bytes.Contains(status.Body.Bytes(), []byte(`"channel":"edge"`)) {
+		t.Fatalf("channel was lost after a failed check: %s", status.Body.String())
 	}
 }

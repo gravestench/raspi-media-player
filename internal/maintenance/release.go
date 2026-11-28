@@ -122,9 +122,10 @@ func (s *ReleaseSource) Check(ctx context.Context, channel string, installed Ins
 		return Candidate{}, errors.New("release has an invalid publication time")
 	}
 	candidate = Candidate{Channel: channel, Version: version, Commit: commit.SHA, Tag: release.TagName, URL: archiveURL, ArchiveName: archiveName, ChecksumURL: checksumURL, ReleaseURL: release.HTMLURL, PublishedAt: published}
-	if channel == "stable" && stableVersion.MatchString(installed.Version) {
+	switch {
+	case channel == "stable" && stableVersion.MatchString(installed.Version):
 		candidate.Newer = compareStable(version, installed.Version) > 0
-	} else if validCommit(installed.Commit) {
+	case validCommit(installed.Commit):
 		var comparison struct {
 			Status string `json:"status"`
 		}
@@ -135,7 +136,7 @@ func (s *ReleaseSource) Check(ctx context.Context, channel string, installed Ins
 		if !candidate.Newer {
 			candidate.Reason = "release is not ahead of the installed commit"
 		}
-	} else {
+	default:
 		candidate.Reason = "installed commit is unknown"
 	}
 	if !candidate.Newer && candidate.Reason == "" {

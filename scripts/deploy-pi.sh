@@ -6,15 +6,18 @@ PROJECT_ROOT=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
 REMOTE_STAGE=/tmp/raspi-media-player-deploy
 BINARY=$PROJECT_ROOT/dist/raspi-media-player-linux-arm64
 NETWORK_BINARY=$PROJECT_ROOT/dist/raspi-media-player-networkd-linux-arm64
+MAINT_BINARY=$PROJECT_ROOT/dist/raspi-media-player-maintd-linux-arm64
 
 "$PROJECT_ROOT/scripts/build-pi.sh"
 
 ssh "$TARGET" "mkdir -p '$REMOTE_STAGE'"
 scp "$BINARY" \
     "$NETWORK_BINARY" \
+    "$MAINT_BINARY" \
     "$PROJECT_ROOT/deploy/raspi-media-player.init" \
     "$PROJECT_ROOT/deploy/raspi-media-player.default" \
     "$PROJECT_ROOT/deploy/raspi-media-player-networkd.service" \
+    "$PROJECT_ROOT/deploy/raspi-media-player-maintd.service" \
     "$PROJECT_ROOT/scripts/service-manager.sh" \
 	"$PROJECT_ROOT/scripts/network-preflight.sh" \
 	"$PROJECT_ROOT/scripts/network-identity.sh" \

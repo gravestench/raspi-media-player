@@ -85,7 +85,7 @@ func (r *Recovery) Confirm(ctx context.Context) error {
 		return err
 	}
 	if status.Mode != "client" || status.SSID != r.pending.SSID {
-		return errors.New("Pi is not connected to the target Wi-Fi")
+		return errors.New("pi is not connected to the target Wi-Fi")
 	}
 	if !time.Now().Before(r.pending.Deadline) {
 		return errors.New("Wi-Fi confirmation window expired")

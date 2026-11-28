@@ -110,11 +110,11 @@ func releaseFixture(t *testing.T, tag, commit, compareStatus string, releaseStat
 			if compareStatus == "missing-asset" {
 				archive = "unrelated.zip"
 			}
-			fmt.Fprintf(w, `{"tag_name":%q,"html_url":"https://github.com/gravestench/raspi-media-player/releases/tag/%s","published_at":"2026-11-27T10:00:00Z","assets":[{"name":%q,"browser_download_url":%q},{"name":"checksums.txt","browser_download_url":%q}]}`, tag, tag, archive, server.URL+"/download/archive", server.URL+"/download/checksums")
+			_, _ = fmt.Fprintf(w, `{"tag_name":%q,"html_url":"https://github.com/gravestench/raspi-media-player/releases/tag/%s","published_at":"2026-11-27T10:00:00Z","assets":[{"name":%q,"browser_download_url":%q},{"name":"checksums.txt","browser_download_url":%q}]}`, tag, tag, archive, server.URL+"/download/archive", server.URL+"/download/checksums")
 		case strings.HasPrefix(r.URL.Path, "/commits/"):
-			fmt.Fprintf(w, `{"sha":%q}`, commit)
+			_, _ = fmt.Fprintf(w, `{"sha":%q}`, commit)
 		case strings.HasPrefix(r.URL.Path, "/compare/"):
-			fmt.Fprintf(w, `{"status":%q}`, compareStatus)
+			_, _ = fmt.Fprintf(w, `{"status":%q}`, compareStatus)
 		default:
 			http.NotFound(w, r)
 		}

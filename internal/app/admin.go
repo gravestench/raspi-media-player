@@ -236,6 +236,10 @@ func (a *application) testLastFM(w http.ResponseWriter, r *http.Request) {
 
 func validateSetting(key, value string) error {
 	switch key {
+	case "update_channel":
+		if value != "stable" && value != "edge" {
+			return errors.New("choose stable or edge")
+		}
 	case "access_mode":
 		if value != "open" && value != "accounts_optional" && value != "accounts_required" {
 			return errors.New("invalid access mode")

@@ -44,3 +44,15 @@ sudo ./service-manager.sh install "$PWD"
 
 For an existing installation, use `upgrade` instead of `install`. Configuration
 and the SQLite database are preserved.
+
+## Upgrade from Admin
+
+After one operator deployment has installed the maintenance helper, an admin
+can check Stable or Edge from the web UI and click **Upgrade** when a newer
+build is available. The release archive and checksum file must come from the
+project's fixed GitHub repository. The helper backs up the existing SQLite
+database and service assets, verifies the archive, installs it, and checks the
+restarted version. A failed startup triggers rollback and leaves a status
+record in `/var/lib/raspi-media-player-maintd/status.json`. Playback and the
+Admin connection pause briefly during installation; the page reconnects to
+show the result. Channel changes do not permit older releases.

@@ -28,6 +28,25 @@ paths, the bind address, database location, logging destination, and encryption
 bootstrap key stay operator-controlled because changing them from the running
 web process would be unsafe.
 
+## Software updates
+
+The **Software update** panel shows the installed version and checks the
+project's GitHub releases when Admin opens. Choose **Stable** for the latest
+versioned release or **Edge** for the rolling build from `main`. **Check for
+updates** refreshes the result. A build can be installed only when its version
+or commit ancestry proves it is newer; changing channels does not allow a
+downgrade. Installation starts only after an administrator clicks **Upgrade**
+and confirms the short playback interruption.
+
+The Pi's root-owned maintenance helper downloads the exact ARM64 release
+archive and `checksums.txt` from `gravestench/raspi-media-player`, verifies
+SHA-256 and archive contents, backs up installed assets and SQLite, then
+restarts the services. Admin reconnects and shows the result. If the new app
+does not start at the expected version, the helper restores the old assets and
+database and reports a rollback. This updates the jukebox software, not OS
+packages. A Pi installed before this feature needs one normal operator
+deployment to install the helper before the Admin button can work.
+
 ## Secrets and Last.fm
 
 The service manager generates `RASPI_MEDIA_PLAYER_SETTINGS_SECRET_KEY` in

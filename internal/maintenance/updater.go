@@ -10,6 +10,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"net/url"
 	"os"
@@ -27,9 +28,11 @@ const maxExtractedBytes = 256 << 20
 var requiredBundleAssets = []string{
 	"raspi-media-player-linux-arm64",
 	"raspi-media-player-networkd-linux-arm64",
+	"raspi-media-player-maintd-linux-arm64",
 	"raspi-media-player.init",
 	"raspi-media-player.default",
 	"raspi-media-player-networkd.service",
+	"raspi-media-player-maintd.service",
 	"network-preflight.sh",
 	"network-identity.sh",
 	"service-manager.sh",
@@ -270,6 +273,19 @@ func (u *Updater) healthURL() string {
 	if u.Paths.HealthURL != "" {
 		return u.Paths.HealthURL
 	}
+	address, err := u.configuredValue("RASPI_MEDIA_PLAYER_ADDR")
+	if err == nil && address != "" {
+		host, port, splitErr := net.SplitHostPort(address)
+		if splitErr == nil && port != "" {
+			switch host {
+			case "", "0.0.0.0":
+				host = "127.0.0.1"
+			case "::":
+				host = "::1"
+			}
+			return "http://" + net.JoinHostPort(host, port) + "/api/v1/version"
+		}
+	}
 	return "http://127.0.0.1:8080/api/v1/version"
 }
 
@@ -312,7 +328,7 @@ func (u *Updater) saveStatus(status UpdateStatus) error {
 	if err != nil {
 		return err
 	}
-	defer os.Remove(temp.Name())
+	defer func() { _ = os.Remove(temp.Name()) }()
 	if err := temp.Chmod(0600); err != nil {
 		_ = temp.Close()
 		return err
@@ -474,6 +490,20 @@ func (u *Updater) databasePath() (string, error) {
 	if u.Paths.DatabasePath != "" {
 		return u.Paths.DatabasePath, nil
 	}
+	value, err := u.configuredValue("RASPI_MEDIA_PLAYER_DB")
+	if err != nil {
+		return "", err
+	}
+	if value == "" {
+		return "/var/lib/raspi-media-player/player.sqlite", nil
+	}
+	if !filepath.IsAbs(value) || strings.ContainsAny(value, "\x00\n\r") {
+		return "", errors.New("configured database path is invalid")
+	}
+	return value, nil
+}
+
+func (u *Updater) configuredValue(key string) (string, error) {
 	path := u.Paths.DefaultsPath
 	if path == "" {
 		path = "/etc/default/raspi-media-player"
@@ -483,16 +513,13 @@ func (u *Updater) databasePath() (string, error) {
 		return "", err
 	}
 	for _, line := range strings.Split(string(contents), "\n") {
-		if strings.HasPrefix(line, "RASPI_MEDIA_PLAYER_DB=") {
-			value := strings.TrimSpace(strings.TrimPrefix(line, "RASPI_MEDIA_PLAYER_DB="))
+		if strings.HasPrefix(line, key+"=") {
+			value := strings.TrimSpace(strings.TrimPrefix(line, key+"="))
 			value = strings.Trim(value, "\"'")
-			if !filepath.IsAbs(value) || strings.ContainsAny(value, "\x00\n\r") {
-				return "", errors.New("configured database path is invalid")
-			}
 			return value, nil
 		}
 	}
-	return "/var/lib/raspi-media-player/player.sqlite", nil
+	return "", nil
 }
 
 func (u *Updater) installedAssets() map[string]string {
@@ -502,8 +529,10 @@ func (u *Updater) installedAssets() map[string]string {
 	return map[string]string{
 		"raspi-media-player-linux-arm64":          "/usr/local/bin/raspi-media-player",
 		"raspi-media-player-networkd-linux-arm64": "/usr/local/bin/raspi-media-player-networkd",
+		"raspi-media-player-maintd-linux-arm64":   "/usr/local/bin/raspi-media-player-maintd",
 		"raspi-media-player.init":                 "/etc/init.d/raspi-media-player",
 		"raspi-media-player-networkd.service":     "/etc/systemd/system/raspi-media-player-networkd.service",
+		"raspi-media-player-maintd.service":       "/etc/systemd/system/raspi-media-player-maintd.service",
 		"service-manager.sh":                      "/usr/local/sbin/raspi-media-player-service",
 		"network-preflight.sh":                    "/usr/local/sbin/raspi-media-player-network-preflight",
 		"network-identity.sh":                     "/usr/local/sbin/raspi-media-player-network-identity",

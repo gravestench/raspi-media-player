@@ -27,13 +27,18 @@ func (a *application) updateStatus(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusServiceUnavailable, "updates_unavailable", "software updates are unavailable on this installation")
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"installed": a.build, "status": status})
+	channel, err := a.settings.Value(r.Context(), "update_channel")
+	if err != nil || (channel != "stable" && channel != "edge") {
+		channel = "stable"
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"installed": a.build, "status": status, "channel": channel})
 }
 
 func (a *application) updateCheck(w http.ResponseWriter, r *http.Request) {
 	if !a.updateReady(w, r) {
 		return
 	}
+	identity := identityFromContext(r.Context())
 	var request struct {
 		Channel string `json:"channel"`
 	}
@@ -43,6 +48,10 @@ func (a *application) updateCheck(w http.ResponseWriter, r *http.Request) {
 	}
 	if request.Channel != "stable" && request.Channel != "edge" {
 		writeError(w, http.StatusBadRequest, "invalid_channel", "choose stable or edge")
+		return
+	}
+	if err := a.settings.Set(r.Context(), "update_channel", request.Channel, identity.Session.User.ID); err != nil {
+		a.internalError(w, r, "save update channel", err)
 		return
 	}
 	candidate, err := a.maintenance.Check(r.Context(), request.Channel)

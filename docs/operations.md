@@ -6,6 +6,12 @@ SysV init script `/etc/init.d/raspi-media-player`. A separate root-owned
 NetworkManager. It exposes a Unix socket to the application group; only Admin
 users can use its Wi-Fi controls through the web UI.
 
+A separate root-owned `raspi-media-player-maintd.service` installs verified
+GitHub releases requested by an administrator. Its Unix socket is restricted
+to the player service group and accepts only fixed release operations. Check
+it with `sudo systemctl status raspi-media-player-maintd` if Admin reports
+updates unavailable.
+
 ## Install and upgrade
 
 Install the dependencies once with `scripts/install-dependencies.sh`, then use
@@ -14,6 +20,14 @@ ARM64 binaries, uploads a staging bundle, and runs the service manager's
 `upgrade` action. Existing `/etc/default/raspi-media-player` and SQLite data are
 preserved. A new sample defaults file is installed under
 `/usr/share/raspi-media-player/` for comparison.
+
+The first deployment after adding web upgrades installs the maintenance
+helper. Later upgrades can start from Admin. Before changing service assets,
+the helper writes a consistent SQLite backup and a copy of the old installed
+files under `/var/lib/raspi-media-player-maintd/`. It restores both if the new
+version fails its startup check. Check
+`/var/lib/raspi-media-player-maintd/status.json` and the service logs when a
+restart or rollback does not complete.
 
 For a bundle already copied onto the Pi:
 
@@ -74,8 +88,9 @@ sudo service raspi-media-player start
 
 ## Uninstall
 
-`sudo raspi-media-player-service uninstall` stops and disables both services
-and removes their binaries and service files. It preserves the database,
+`sudo raspi-media-player-service uninstall` stops and disables the player,
+network, and maintenance services and removes their binaries and service
+files. It preserves the database,
 configuration, logs, service account, Wi-Fi profiles, and stable Pi ID so a
 reinstall or manual recovery is possible. Remove preserved paths manually only
 after taking a backup.
