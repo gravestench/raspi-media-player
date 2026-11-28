@@ -65,8 +65,13 @@ preflight_assets() {
 install_assets() {
     preflight_assets
 
+    if ! getent group "$SERVICE_USER" >/dev/null 2>&1; then
+        groupadd --system "$SERVICE_USER"
+    fi
     if ! id "$SERVICE_USER" >/dev/null 2>&1; then
-        useradd --system --home-dir "$DATA_DIR" --create-home --shell /usr/sbin/nologin --groups audio "$SERVICE_USER"
+        useradd --system --gid "$SERVICE_USER" --home-dir "$DATA_DIR" --create-home --shell /usr/sbin/nologin --groups audio "$SERVICE_USER"
+    else
+        usermod -a -G "$SERVICE_USER" "$SERVICE_USER"
     fi
     install -d -o "$SERVICE_USER" -g "$SERVICE_USER" -m 0750 "$DATA_DIR"
     touch "$LOG_PATH"

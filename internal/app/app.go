@@ -176,7 +176,7 @@ func New(logger *slog.Logger, db *sql.DB, build BuildInfo, options ...Options) (
 	mux.HandleFunc("POST /api/v1/admin/update/check", a.updateCheck)
 	mux.HandleFunc("POST /api/v1/admin/update/install", a.updateInstall)
 	mux.HandleFunc("GET /api/v1/admin/audio", a.audioStatus)
-	mux.HandleFunc("GET /api/v1/admin/audio/scan", a.audioScan)
+	mux.HandleFunc("POST /api/v1/admin/audio/scan", a.audioScan)
 	mux.HandleFunc("POST /api/v1/admin/audio/pair", a.audioPair)
 	mux.HandleFunc("POST /api/v1/admin/audio/connect", a.audioConnect)
 	mux.HandleFunc("POST /api/v1/admin/audio/disconnect", a.audioDisconnect)

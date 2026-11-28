@@ -26,7 +26,7 @@ func NewClient(path string) *Client {
 	transport := &http.Transport{DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
 		return (&net.Dialer{}).DialContext(ctx, "unix", path)
 	}}
-	return &Client{http: &http.Client{Transport: transport, Timeout: 35 * time.Second}}
+	return &Client{http: &http.Client{Transport: transport, Timeout: 60 * time.Second}}
 }
 
 func (c *Client) Status(ctx context.Context) (UpdateStatus, error) {

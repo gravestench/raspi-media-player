@@ -117,14 +117,23 @@ func main() {
 			os.Exit(2)
 		}
 		playbackController = playback.New(logger, queuepkg.NewStore(db), output, playback.Options{RetryLimit: cfg.PlayerRetries, History: libraryStore, Sources: sourceRegistry, Metadata: metadataCoordinator})
-		if err := playbackController.Start(ctx); err != nil {
+		var audioManager *audio.Manager
+		var prepareAudio []func(context.Context)
+		if controller, ok := output.(player.OutputController); ok {
+			audioManager = &audio.Manager{Settings: storedSettings, Output: controller, Bluetooth: maintenance.NewClient(maintenance.SocketPath), InitialActive: cfg.AudioDevice}
+			audioService = audioManager
+			prepareAudio = append(prepareAudio, func(ctx context.Context) {
+				if err := audioManager.Reconcile(ctx); err != nil {
+					logger.Warn("initial audio routing failed", "error", err)
+				}
+			})
+		}
+		if err := playbackController.Start(ctx, prepareAudio...); err != nil {
 			logger.Error("playback initialization failed", "error", err)
 			os.Exit(1)
 		}
-		if controller, ok := output.(player.OutputController); ok {
-			manager := &audio.Manager{Settings: storedSettings, Output: controller, Bluetooth: maintenance.NewClient(maintenance.SocketPath), InitialActive: cfg.AudioDevice}
-			audioService = manager
-			go manager.Run(ctx)
+		if audioManager != nil {
+			go audioManager.Run(ctx)
 		}
 		defer func() {
 			if err := playbackController.Close(); err != nil {
@@ -152,7 +161,7 @@ func main() {
 		Handler:           handler,
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       15 * time.Second,
-		WriteTimeout:      30 * time.Second,
+		WriteTimeout:      90 * time.Second,
 		IdleTimeout:       60 * time.Second,
 	}
 

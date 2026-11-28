@@ -112,18 +112,33 @@ func (a *application) audioDeviceAction(w http.ResponseWriter, r *http.Request, 
 		writeError(w, http.StatusBadRequest, "invalid_request", err.Error())
 		return
 	}
+	changePreferred := false
+	fallback := "auto"
 	if r.URL.Path == "/api/v1/admin/audio/disconnect" || r.URL.Path == "/api/v1/admin/audio/device" {
 		status, err := a.audio.Status(r.Context())
-		if err == nil && status.Preferred == audio.BluetoothOutput(request.Address) {
-			if err := a.audio.Select(r.Context(), status.Fallback, identity.Session.User.ID); err != nil {
-				a.audioMutationError(w, err)
-				return
+		if err != nil {
+			a.audioMutationError(w, err)
+			return
+		}
+		if status.Preferred == audio.BluetoothOutput(request.Address) {
+			changePreferred = true
+			for _, device := range status.LocalDevices {
+				if device.Name == status.Fallback {
+					fallback = status.Fallback
+					break
+				}
 			}
 		}
 	}
 	if err := operation(r, request.Address); err != nil {
 		a.audioMutationError(w, err)
 		return
+	}
+	if changePreferred {
+		if err := a.audio.Select(r.Context(), fallback, identity.Session.User.ID); err != nil {
+			a.audioMutationError(w, err)
+			return
+		}
 	}
 	a.audioStatus(w, r)
 }

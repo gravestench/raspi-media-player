@@ -347,7 +347,7 @@ function renderAudio(status) {
     const row = document.createElement('div'); row.className = 'audio-device-row';
     const details = document.createElement('div'); details.className = 'audio-device-info';
     const title = document.createElement('strong'); title.textContent = device.name || device.address;
-    const sub = document.createElement('small'); sub.textContent = `${device.address} · ${device.connected ? 'Connected' : device.paired ? 'Paired' : 'Not paired'}`;
+    const sub = document.createElement('small'); sub.textContent = `${device.address} · ${device.connected ? device.ready ? 'Audio ready' : 'Connected, waiting for audio' : device.paired ? 'Paired' : 'Not paired'}`;
     details.append(title,sub); row.append(details);
     const buttons = document.createElement('div'); buttons.className = 'audio-device-actions';
     if (!device.paired) buttons.append(actionButton('Pair', `Pair ${device.name || device.address}`, event => audioDeviceAction(event.currentTarget,'pair',device.address)));
@@ -387,7 +387,7 @@ $('#audio-fallback').addEventListener('change',async event => {
 });
 $('#audio-scan').addEventListener('click',async event => {
   const button = event.currentTarget; button.disabled = true; $('#audio-bluetooth-status').textContent = 'Scanning for nearby speakers…';
-  try { renderAudio(await api('/api/v1/admin/audio/scan')); }
+  try { renderAudio(await api('/api/v1/admin/audio/scan',{method:'POST'})); }
   catch (error) { $('#audio-bluetooth-status').textContent = `Scan failed: ${error.message}`; }
   finally { button.disabled = false; }
 });

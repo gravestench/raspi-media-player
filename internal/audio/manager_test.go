@@ -18,12 +18,16 @@ func (f fakeStore) Set(_ context.Context, key, value, user string) error { f[key
 type fakeOutput struct {
 	active  string
 	changes []string
+	failFor string
 }
 
 func (f *fakeOutput) AudioDevices(context.Context) ([]player.AudioDevice, error) {
 	return []player.AudioDevice{{Name: "alsa/default", Description: "Default"}, {Name: "alsa/hw:0,0", Description: "Headphones"}}, nil
 }
 func (f *fakeOutput) SetAudioDevice(_ context.Context, name string) error {
+	if name == f.failFor {
+		return errors.New("audio output failed")
+	}
 	f.active = name
 	f.changes = append(f.changes, name)
 	return nil
@@ -45,6 +49,10 @@ func (f *fakeBluetooth) BluetoothScan(context.Context) (maintenance.BluetoothSta
 func (f *fakeBluetooth) BluetoothPair(context.Context, string) error { return nil }
 func (f *fakeBluetooth) BluetoothConnect(_ context.Context, _ string) error {
 	f.connects++
+	if f.connectErr == nil && len(f.state.Devices) > 0 {
+		f.state.Devices[0].Connected = true
+		f.state.Devices[0].Ready = true
+	}
 	return f.connectErr
 }
 func (f *fakeBluetooth) BluetoothDisconnect(context.Context, string) error { return nil }
@@ -55,7 +63,7 @@ const speaker = "AA:BB:CC:DD:EE:01"
 func TestManagerSelectionPersistsAndValidates(t *testing.T) {
 	store := fakeStore{"audio_device": "auto", "local_fallback_audio_device": "alsa/default"}
 	output := &fakeOutput{}
-	bt := &fakeBluetooth{state: maintenance.BluetoothStatus{Available: true, Devices: []maintenance.BluetoothDevice{{Address: speaker, Name: "Speaker", Paired: true, Audio: true, Connected: true}}}}
+	bt := &fakeBluetooth{state: maintenance.BluetoothStatus{Available: true, Devices: []maintenance.BluetoothDevice{{Address: speaker, Name: "Speaker", Paired: true, Audio: true, Connected: true, Ready: true}}}}
 	m := &Manager{Settings: store, Output: output, Bluetooth: bt}
 	name := BluetoothOutput(speaker)
 	if err := m.Select(context.Background(), name, "admin"); err != nil {
@@ -69,6 +77,32 @@ func TestManagerSelectionPersistsAndValidates(t *testing.T) {
 	}
 	if err := m.SetLocalFallback(context.Background(), "alsa/hw:0,0", "admin"); err != nil || store["local_fallback_audio_device"] != "alsa/hw:0,0" {
 		t.Fatalf("fallback=%q err=%v", store["local_fallback_audio_device"], err)
+	}
+}
+
+func TestManagerFailedSpeakerSwitchDoesNotSavePreference(t *testing.T) {
+	store := fakeStore{"audio_device": "alsa/default", "local_fallback_audio_device": "alsa/default"}
+	output := &fakeOutput{active: "alsa/default", failFor: BluetoothOutput(speaker)}
+	bt := &fakeBluetooth{state: maintenance.BluetoothStatus{Available: true, Devices: []maintenance.BluetoothDevice{{Address: speaker, Paired: true, Audio: true, Connected: true, Ready: true}}}}
+	m := &Manager{Settings: store, Output: output, Bluetooth: bt, InitialActive: "alsa/default"}
+	if err := m.Select(context.Background(), BluetoothOutput(speaker), "admin"); err == nil {
+		t.Fatal("speaker switch unexpectedly succeeded")
+	}
+	if store["audio_device"] != "alsa/default" || output.active != "alsa/default" {
+		t.Fatalf("saved=%q active=%q", store["audio_device"], output.active)
+	}
+}
+
+func TestManagerFailedFallbackDoesNotSavePreference(t *testing.T) {
+	store := fakeStore{"audio_device": BluetoothOutput(speaker), "local_fallback_audio_device": "alsa/default"}
+	output := &fakeOutput{active: "alsa/default", failFor: "alsa/hw:0,0"}
+	bt := &fakeBluetooth{state: maintenance.BluetoothStatus{Error: "Bluetooth adapter unavailable"}}
+	m := &Manager{Settings: store, Output: output, Bluetooth: bt, InitialActive: "alsa/default"}
+	if err := m.SetLocalFallback(context.Background(), "alsa/hw:0,0", "admin"); err == nil {
+		t.Fatal("failed fallback unexpectedly succeeded")
+	}
+	if store["local_fallback_audio_device"] != "alsa/default" {
+		t.Fatalf("saved fallback=%q", store["local_fallback_audio_device"])
 	}
 }
 
@@ -130,10 +164,30 @@ func TestManagerFallsBackWhenBlueALSAStops(t *testing.T) {
 	}
 }
 
+func TestManagerWaitsForBlueALSAPCM(t *testing.T) {
+	store := fakeStore{"audio_device": BluetoothOutput(speaker), "local_fallback_audio_device": "alsa/default"}
+	output := &fakeOutput{active: "alsa/default"}
+	bt := &fakeBluetooth{state: maintenance.BluetoothStatus{Available: true, Devices: []maintenance.BluetoothDevice{{Address: speaker, Audio: true, Paired: true, Connected: true}}}}
+	m := &Manager{Settings: store, Output: output, Bluetooth: bt, InitialActive: "alsa/default"}
+	if err := m.Reconcile(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if output.active != "alsa/default" {
+		t.Fatalf("audio switched before PCM ready: %q", output.active)
+	}
+	bt.state.Devices[0].Ready = true
+	if err := m.Reconcile(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if output.active != BluetoothOutput(speaker) {
+		t.Fatalf("audio did not return when PCM became ready: %q", output.active)
+	}
+}
+
 func TestManagerRestoresSelectionAfterPlayerRestart(t *testing.T) {
 	store := fakeStore{"audio_device": BluetoothOutput(speaker), "local_fallback_audio_device": "alsa/default"}
 	output := &fakeOutput{active: BluetoothOutput(speaker)}
-	bt := &fakeBluetooth{state: maintenance.BluetoothStatus{Available: true, Devices: []maintenance.BluetoothDevice{{Address: speaker, Paired: true, Audio: true, Connected: true}}}}
+	bt := &fakeBluetooth{state: maintenance.BluetoothStatus{Available: true, Devices: []maintenance.BluetoothDevice{{Address: speaker, Paired: true, Audio: true, Connected: true, Ready: true}}}}
 	m := &Manager{Settings: store, Output: output, Bluetooth: bt, InitialActive: BluetoothOutput(speaker)}
 	if err := m.Reconcile(context.Background()); err != nil {
 		t.Fatal(err)

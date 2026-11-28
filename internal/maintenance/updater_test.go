@@ -7,6 +7,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -20,12 +21,16 @@ import (
 )
 
 type recordingCommands struct {
-	mu    sync.Mutex
-	calls []string
-	run   func(string, []string) error
+	mu             sync.Mutex
+	calls          []string
+	run            func(string, []string) error
+	respectContext bool
 }
 
-func (r *recordingCommands) Run(_ context.Context, name string, args ...string) error {
+func (r *recordingCommands) Run(ctx context.Context, name string, args ...string) error {
+	if r.respectContext && ctx.Err() != nil {
+		return ctx.Err()
+	}
 	r.mu.Lock()
 	r.calls = append(r.calls, name+" "+strings.Join(args, " "))
 	r.mu.Unlock()
@@ -267,6 +272,58 @@ func TestUpdaterRestoresDatabaseAndAssetsWhenNewServiceFails(t *testing.T) {
 	}
 	if version.Load() != "v1.2.2" {
 		t.Fatalf("running version after rollback = %v", version.Load())
+	}
+}
+
+func TestUpdaterRollbackUsesFreshContextAfterInstallCancellation(t *testing.T) {
+	updater, candidate, runner, version, binary, database, cleanup := transactionFixture(t, false)
+	defer cleanup()
+	ctx, cancel := context.WithCancel(context.Background())
+	runner.respectContext = true
+	original := runner.run
+	runner.run = func(name string, args []string) error {
+		if err := original(name, args); err != nil {
+			return err
+		}
+		if name == "sh" {
+			cancel()
+			return ctx.Err()
+		}
+		return nil
+	}
+	if err := updater.Install(ctx, candidate); err == nil || !strings.Contains(err.Error(), "rolled back") {
+		t.Fatalf("install=%v", err)
+	}
+	if got, _ := os.ReadFile(binary); string(got) != "old binary" {
+		t.Fatalf("binary=%q", got)
+	}
+	if got, _ := os.ReadFile(database); string(got) != "old database" {
+		t.Fatalf("database=%q", got)
+	}
+	if version.Load() != "v1.2.2" {
+		t.Fatalf("version=%v", version.Load())
+	}
+}
+
+func TestUpdaterLeavesLiveDatabaseWhenNewServiceCannotStop(t *testing.T) {
+	updater, candidate, runner, _, _, database, cleanup := transactionFixture(t, true)
+	defer cleanup()
+	original := runner.run
+	runner.run = func(name string, args []string) error {
+		if name == "service" && len(args) == 2 && args[1] == "stop" {
+			return errors.New("still running")
+		}
+		return original(name, args)
+	}
+	if err := updater.Install(context.Background(), candidate); err == nil || !strings.Contains(err.Error(), "stop new player") {
+		t.Fatalf("install=%v", err)
+	}
+	if got, _ := os.ReadFile(database); string(got) != "migrated database" {
+		t.Fatalf("live database was overwritten: %q", got)
+	}
+	stages, err := filepath.Glob(filepath.Join(updater.Paths.StateDir, "update-*"))
+	if err != nil || len(stages) == 0 {
+		t.Fatalf("backup stage missing: %v %v", stages, err)
 	}
 }
 

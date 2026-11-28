@@ -82,7 +82,7 @@ if [ "$MODE" = check ]; then
     fi
 
     missing_commands=""
-    for command_name in aplay bluetoothctl bluealsa curl deno dnsmasq ethtool ffmpeg hostnamectl jq mpv nmcli sqlite3 start-stop-daemon systemctl yt-dlp; do
+    for command_name in aplay bluetoothctl bluealsa bluealsa-aplay curl deno dnsmasq ethtool ffmpeg getent groupadd hostnamectl jq mpv nmcli sqlite3 start-stop-daemon systemctl systemd-run usermod yt-dlp; do
         if ! command -v "$command_name" >/dev/null 2>&1; then
             missing_commands="$missing_commands $command_name"
         fi

@@ -169,6 +169,10 @@ func (m *Manager) validLocal(ctx context.Context, name string) bool {
 }
 func (m *Manager) Select(ctx context.Context, name, userID string) error {
 	if address := bluetoothAddress(name); address != "" {
+		previous, _, err := m.preferences(ctx)
+		if err != nil {
+			return err
+		}
 		state := m.btStatus(ctx)
 		valid := false
 		for _, device := range state.Devices {
@@ -186,7 +190,13 @@ func (m *Manager) Select(ctx context.Context, name, userID string) error {
 		m.nextAttempt = time.Time{}
 		m.failures = 0
 		m.mu.Unlock()
-		return m.Reconcile(ctx)
+		if err := m.Reconcile(ctx); err != nil {
+			if restoreErr := m.Settings.Set(ctx, "audio_device", previous, userID); restoreErr != nil {
+				return errors.Join(err, restoreErr)
+			}
+			return err
+		}
+		return nil
 	}
 	if !m.validLocal(ctx, name) {
 		return ErrUnknownOutput
@@ -208,10 +218,20 @@ func (m *Manager) SetLocalFallback(ctx context.Context, name, userID string) err
 	if !m.validLocal(ctx, name) {
 		return ErrUnknownOutput
 	}
+	_, previous, err := m.preferences(ctx)
+	if err != nil {
+		return err
+	}
 	if err := m.Settings.Set(ctx, "local_fallback_audio_device", name, userID); err != nil {
 		return err
 	}
-	return m.Reconcile(ctx)
+	if err := m.Reconcile(ctx); err != nil {
+		if restoreErr := m.Settings.Set(ctx, "local_fallback_audio_device", previous, userID); restoreErr != nil {
+			return errors.Join(err, restoreErr)
+		}
+		return err
+	}
+	return nil
 }
 func (m *Manager) Reconcile(ctx context.Context) error {
 	preferred, fallback, err := m.preferences(ctx)
@@ -237,14 +257,23 @@ func (m *Manager) Reconcile(ctx context.Context) error {
 	}
 	state := m.btStatus(ctx)
 	connected := false
+	linkConnected := false
 	for _, device := range state.Devices {
 		if device.Address == address && device.Audio && device.Paired {
-			connected = device.Connected && state.Error == ""
+			linkConnected = device.Connected
+			connected = device.Connected && device.Ready && state.Error == ""
 		}
 	}
-	if !connected && m.Bluetooth != nil && state.Error == "" && !m.now().Before(m.nextAttempt) {
+	if !linkConnected && m.Bluetooth != nil && state.Error == "" && !m.now().Before(m.nextAttempt) {
 		if err := m.Bluetooth.BluetoothConnect(ctx, address); err == nil {
-			connected = true
+			state = m.btStatus(ctx)
+			for _, device := range state.Devices {
+				if device.Address == address && device.Connected && device.Ready && state.Error == "" {
+					connected = true
+				}
+			}
+		}
+		if connected {
 			m.failures = 0
 			m.nextAttempt = time.Time{}
 		} else {
@@ -276,7 +305,6 @@ func (m *Manager) Reconcile(ctx context.Context) error {
 func (m *Manager) Run(ctx context.Context) {
 	ticker := time.NewTicker(5 * time.Second)
 	defer ticker.Stop()
-	_ = m.Reconcile(ctx)
 	for {
 		select {
 		case <-ctx.Done():

@@ -239,13 +239,21 @@ func (u *Updater) install(ctx context.Context, requested Candidate) (err error) 
 	if upgradeErr == nil {
 		status.Phase = "complete"
 		status.FinishedAt = time.Now().UTC()
-		return u.saveStatus(status)
+		if err := u.saveStatus(status); err != nil {
+			return err
+		}
+		// Restart this helper after the transaction and response have completed.
+		// systemd-run owns the delay, so replacing this daemon does not interrupt it.
+		_ = u.runner().Run(ctx, "systemd-run", "--quiet", "--on-active=10s", "/bin/systemctl", "restart", "raspi-media-player-maintd.service")
+		return nil
 	}
 	status.Phase = "rolling_back"
 	status.Error = upgradeErr.Error()
 	_ = u.saveStatus(status)
 	keepStage = true
-	if rollbackErr := u.rollback(ctx, dbPath, dbBackup, assetBackup, installed.Version); rollbackErr != nil {
+	rollbackCtx, stopRollback := context.WithTimeout(context.Background(), 2*time.Minute)
+	defer stopRollback()
+	if rollbackErr := u.rollback(rollbackCtx, dbPath, dbBackup, assetBackup, installed.Version); rollbackErr != nil {
 		return fmt.Errorf("upgrade failed: %v; rollback failed: %w", upgradeErr, rollbackErr)
 	}
 	status.Phase = "rolled_back"
@@ -571,8 +579,12 @@ func (u *Updater) backupAssets(stage string) (string, error) {
 }
 
 func (u *Updater) rollback(ctx context.Context, dbPath, dbBackup, assetBackup, oldVersion string) error {
-	_ = u.runner().Run(ctx, "service", "raspi-media-player", "stop")
-	_ = u.runner().Run(ctx, "systemctl", "stop", "raspi-media-player-networkd.service")
+	if err := u.runner().Run(ctx, "service", "raspi-media-player", "stop"); err != nil {
+		return fmt.Errorf("stop new player before database restore: %w", err)
+	}
+	if err := u.runner().Run(ctx, "systemctl", "stop", "raspi-media-player-networkd.service"); err != nil {
+		return fmt.Errorf("stop new network service before restore: %w", err)
+	}
 	for asset, destination := range u.installedAssets() {
 		backup := filepath.Join(assetBackup, asset)
 		if info, err := os.Stat(backup); err == nil {
