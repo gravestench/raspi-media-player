@@ -6,6 +6,7 @@ Before=raspi-media-player.service
 
 [Service]
 Type=simple
+Environment=PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
 ExecStartPre=/usr/local/sbin/raspi-media-player-network-preflight wlan0
 ExecStart=/usr/local/bin/raspi-media-player-networkd serve
 Restart=on-failure

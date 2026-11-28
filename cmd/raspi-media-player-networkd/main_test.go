@@ -26,3 +26,13 @@ func TestInstalledIDPreservesOriginalIdentity(t *testing.T) {
 		t.Fatal("accepted invalid saved identity")
 	}
 }
+
+func TestParsePermanentMACFromPiEtHTool(t *testing.T) {
+	got, err := parsePermanentMAC("Permanent address: dc:a6:32:4f:a4:a9\n")
+	if err != nil || got != "dc:a6:32:4f:a4:a9" {
+		t.Fatalf("permanent address = %q, %v", got, err)
+	}
+	if _, err := parsePermanentMAC("Permanent address: 00:00:00:00:00:00\n"); err == nil {
+		t.Fatal("accepted unusable permanent MAC")
+	}
+}

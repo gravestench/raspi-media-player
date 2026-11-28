@@ -27,7 +27,7 @@ sudo ./install-dependencies.sh
 ```
 
 The script installs `mpv`, `yt-dlp`, Deno for YouTube's JavaScript challenges,
-ALSA tools, SQLite tooling, NetworkManager, `dnsmasq-base`, Avahi, `curl`, `jq`,
+ALSA tools, SQLite tooling, NetworkManager, `dnsmasq-base`, `ethtool`, Avahi, `curl`, `jq`,
 and service utilities. It is idempotent and can be run again after OS upgrades.
 Go is intentionally not installed on the Pi.
 

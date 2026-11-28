@@ -34,12 +34,12 @@ func main() {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
-	output, err := exec.CommandContext(ctx, "nmcli", "-g", "GENERAL.PERM-HWADDR", "device", "show", *interfaceName).Output()
+	mac, err := readPermanentMAC(ctx, *interfaceName)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "read permanent Wi-Fi MAC: %v\n", err)
 		os.Exit(1)
 	}
-	id, err := network.DeviceID(strings.TrimSpace(string(output)))
+	id, err := network.DeviceID(mac)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)
@@ -66,11 +66,11 @@ func serve(interfaceName string) error {
 	}
 	ctx, cancel := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer cancel()
-	output, err := exec.CommandContext(ctx, "nmcli", "-g", "GENERAL.PERM-HWADDR", "device", "show", interfaceName).Output()
+	mac, err := readPermanentMAC(ctx, interfaceName)
 	if err != nil {
 		return fmt.Errorf("read permanent Wi-Fi MAC: %w", err)
 	}
-	id, err := network.DeviceID(strings.TrimSpace(string(output)))
+	id, err := network.DeviceID(mac)
 	if err != nil {
 		return err
 	}
@@ -91,6 +91,27 @@ func serve(interfaceName string) error {
 		return nil
 	}
 	return err
+}
+
+func readPermanentMAC(ctx context.Context, interfaceName string) (string, error) {
+	output, err := exec.CommandContext(ctx, "/usr/sbin/ethtool", "-P", interfaceName).Output()
+	if err != nil {
+		return "", err
+	}
+	return parsePermanentMAC(string(output))
+}
+
+func parsePermanentMAC(output string) (string, error) {
+	const prefix = "Permanent address: "
+	line := strings.TrimSpace(output)
+	if !strings.HasPrefix(line, prefix) {
+		return "", fmt.Errorf("ethtool did not report a permanent MAC address")
+	}
+	mac := strings.TrimPrefix(line, prefix)
+	if _, err := network.DeviceID(mac); err != nil {
+		return "", err
+	}
+	return mac, nil
 }
 
 func installedID(path, derived string) (string, error) {
