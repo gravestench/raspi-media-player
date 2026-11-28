@@ -16,6 +16,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
+	"time"
 )
 
 type recordingCommands struct {
@@ -149,6 +150,41 @@ func TestUpdaterRejectsConcurrentInstall(t *testing.T) {
 	if err := <-finished; err != nil {
 		t.Fatal(err)
 	}
+}
+
+func TestUpdaterStartInstallReturnsBeforeRestartAndRejectsDuplicate(t *testing.T) {
+	updater, candidate, runner, _, _, _, cleanup := transactionFixture(t, false)
+	defer cleanup()
+	entered := make(chan struct{})
+	release := make(chan struct{})
+	originalRun := runner.run
+	runner.run = func(name string, args []string) error {
+		if name == "sqlite3" {
+			close(entered)
+			<-release
+		}
+		return originalRun(name, args)
+	}
+	if err := updater.StartInstall(context.Background(), candidate); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case <-entered:
+	case <-time.After(2 * time.Second):
+		t.Fatal("install did not start in background")
+	}
+	if err := updater.StartInstall(context.Background(), candidate); err == nil || !strings.Contains(err.Error(), "already running") {
+		t.Fatalf("duplicate install error = %v", err)
+	}
+	close(release)
+	deadline := time.Now().Add(2 * time.Second)
+	for time.Now().Before(deadline) {
+		if updater.Status().Phase == "complete" {
+			return
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	t.Fatalf("background install did not complete: %#v", updater.Status())
 }
 
 func TestUpdaterInstallsVerifiedBundleAndRecordsVersion(t *testing.T) {

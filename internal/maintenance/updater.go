@@ -79,6 +79,9 @@ type Updater struct {
 	running bool
 }
 
+var ErrUpgradeConflict = errors.New("an upgrade is already running")
+var ErrStaleRelease = errors.New("release changed or is not newer; check again")
+
 func (u *Updater) Check(ctx context.Context, channel string) (Candidate, error) {
 	installed, err := u.installed(ctx)
 	if err != nil {
@@ -103,7 +106,7 @@ func (u *Updater) Install(ctx context.Context, requested Candidate) error {
 	u.mu.Lock()
 	if u.running {
 		u.mu.Unlock()
-		return errors.New("an upgrade is already running")
+		return ErrUpgradeConflict
 	}
 	u.running = true
 	u.mu.Unlock()
@@ -113,6 +116,40 @@ func (u *Updater) Install(ctx context.Context, requested Candidate) error {
 		u.mu.Unlock()
 	}()
 	return u.install(ctx, requested)
+}
+
+func (u *Updater) StartInstall(ctx context.Context, requested Candidate) error {
+	u.mu.Lock()
+	running := u.running
+	u.mu.Unlock()
+	if running {
+		return ErrUpgradeConflict
+	}
+	selected, err := u.Check(ctx, requested.Channel)
+	if err != nil {
+		return err
+	}
+	if !selected.Newer || selected.Version != requested.Version || !strings.EqualFold(selected.Commit, requested.Commit) {
+		return ErrStaleRelease
+	}
+	u.mu.Lock()
+	if u.running {
+		u.mu.Unlock()
+		return ErrUpgradeConflict
+	}
+	u.running = true
+	u.mu.Unlock()
+	go func() {
+		defer func() {
+			u.mu.Lock()
+			u.running = false
+			u.mu.Unlock()
+		}()
+		background, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
+		defer cancel()
+		_ = u.install(background, requested)
+	}()
+	return nil
 }
 
 func (u *Updater) install(ctx context.Context, requested Candidate) (err error) {
@@ -138,7 +175,7 @@ func (u *Updater) install(ctx context.Context, requested Candidate) (err error) 
 		return err
 	}
 	if !selected.Newer || selected.Version != requested.Version || !strings.EqualFold(selected.Commit, requested.Commit) {
-		return errors.New("release changed or is not newer; check again")
+		return ErrStaleRelease
 	}
 	status.Phase = "downloading"
 	if err = u.saveStatus(status); err != nil {
