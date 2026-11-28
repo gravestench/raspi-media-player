@@ -68,13 +68,16 @@ func New(logger *slog.Logger, queue *queuepkg.Store, output player.Player, optio
 	return &Controller{logger: logger, queue: queue, player: output, done: make(chan struct{}), retryLimit: retryLimit, retries: make(map[string]int), history: history, sources: sources, metadata: metadata}
 }
 
-func (c *Controller) Start(parent context.Context) error {
+func (c *Controller) Start(parent context.Context, beforeRun ...func(context.Context)) error {
 	c.ctx, c.cancel = context.WithCancel(parent)
 	if err := c.queue.ReconcilePlayback(c.ctx); err != nil {
 		return fmt.Errorf("reconcile playback: %w", err)
 	}
 	if err := c.player.Start(c.ctx); err != nil {
 		return fmt.Errorf("start player: %w", err)
+	}
+	for _, prepare := range beforeRun {
+		prepare(c.ctx)
 	}
 	go c.run()
 	return nil

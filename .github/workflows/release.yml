@@ -41,6 +41,7 @@ jobs:
           COMMIT: ${{ github.sha }}
         run: |
           ./scripts/build-release.sh "$VERSION"
+          ./scripts/test-release-bundle.sh "dist/raspi-media-player_${VERSION}_linux_arm64.tar.gz"
           cd dist
           sha256sum ./*.tar.gz > checksums.txt
       - name: Publish GitHub release

@@ -22,13 +22,19 @@ BUNDLE=$STAGE_ROOT/$ARCHIVE_NAME
 
 mkdir -p "$BUNDLE" "$OUTPUT_DIR"
 OUTPUT="$BUNDLE/raspi-media-player-linux-arm64" \
+    NETWORK_OUTPUT="$BUNDLE/raspi-media-player-networkd-linux-arm64" \
+    MAINT_OUTPUT="$BUNDLE/raspi-media-player-maintd-linux-arm64" \
     VERSION="$VERSION" COMMIT="$COMMIT" BUILT_AT="$BUILT_AT" \
     "$PROJECT_ROOT/scripts/build-pi.sh"
 
 cp "$PROJECT_ROOT/deploy/raspi-media-player.init" "$BUNDLE/"
 cp "$PROJECT_ROOT/deploy/raspi-media-player.default" "$BUNDLE/"
+cp "$PROJECT_ROOT/deploy/raspi-media-player-networkd.service" "$BUNDLE/"
+cp "$PROJECT_ROOT/deploy/raspi-media-player-maintd.service" "$BUNDLE/"
 cp "$PROJECT_ROOT/scripts/install-dependencies.sh" "$BUNDLE/"
 cp "$PROJECT_ROOT/scripts/service-manager.sh" "$BUNDLE/"
+cp "$PROJECT_ROOT/scripts/network-preflight.sh" "$BUNDLE/"
+cp "$PROJECT_ROOT/scripts/network-identity.sh" "$BUNDLE/"
 cp "$PROJECT_ROOT/scripts/diagnose.sh" "$BUNDLE/"
 cp "$PROJECT_ROOT/scripts/soak.sh" "$BUNDLE/"
 cp "$PROJECT_ROOT/README.md" "$BUNDLE/"

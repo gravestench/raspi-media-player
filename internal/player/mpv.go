@@ -106,10 +106,7 @@ func (m *MPV) runOnce() error {
 		return err
 	}
 	_ = os.Remove(m.config.SocketPath)
-	args := []string{"--idle=yes", "--no-video", "--no-terminal", "--input-ipc-server=" + m.config.SocketPath, "--cache=yes", "--cache-secs=" + strconv.Itoa(m.config.CacheSeconds), "--network-timeout=30", "--audio-buffer=2.0"}
-	if m.config.AudioDevice != "" && m.config.AudioDevice != "auto" {
-		args = append(args, "--ao=alsa", "--audio-device="+m.config.AudioDevice)
-	}
+	args := mpvStartArgs(m.config)
 	cmd := exec.CommandContext(m.ctx, m.config.Binary, args...)
 	if err := cmd.Start(); err != nil {
 		m.signalReady(err)
@@ -178,6 +175,14 @@ func (m *MPV) runOnce() error {
 		m.clearConnection(conn)
 		return m.ctx.Err()
 	}
+}
+
+func mpvStartArgs(config MPVConfig) []string {
+	args := []string{"--idle=yes", "--no-video", "--no-terminal", "--input-ipc-server=" + config.SocketPath, "--cache=yes", "--cache-secs=" + strconv.Itoa(config.CacheSeconds), "--network-timeout=30", "--audio-buffer=2.0"}
+	if config.AudioDevice != "" && config.AudioDevice != "auto" {
+		args = append(args, "--audio-device="+config.AudioDevice)
+	}
+	return args
 }
 
 func (m *MPV) signalReady(err error) { m.readyOnce.Do(func() { m.ready <- err }) }
@@ -276,13 +281,17 @@ func (m *MPV) handleEvent(message mpvMessage) {
 }
 
 func (m *MPV) send(ctx context.Context, command []any) error {
+	_, err := m.sendResult(ctx, command)
+	return err
+}
+func (m *MPV) sendResult(ctx context.Context, command []any) (any, error) {
 	id := m.requestID.Add(1)
 	response := make(chan mpvMessage, 1)
 	m.mu.Lock()
 	conn := m.conn
 	if conn == nil {
 		m.mu.Unlock()
-		return ErrUnavailable
+		return nil, ErrUnavailable
 	}
 	m.pending[id] = response
 	payload, err := json.Marshal(map[string]any{"command": command, "request_id": id})
@@ -295,22 +304,52 @@ func (m *MPV) send(ctx context.Context, command []any) error {
 	}
 	m.mu.Unlock()
 	if err != nil {
-		return err
+		return nil, err
 	}
 	select {
 	case value, ok := <-response:
 		if !ok {
-			return ErrUnavailable
+			return nil, ErrUnavailable
 		}
 		if value.Error != "" && value.Error != "success" {
-			return errors.New(value.Error)
+			return nil, errors.New(value.Error)
 		}
-		return nil
+		return value.Data, nil
 	case <-ctx.Done():
-		return ctx.Err()
+		return nil, ctx.Err()
 	case <-time.After(5 * time.Second):
-		return errors.New("mpv command timed out")
+		return nil, errors.New("mpv command timed out")
 	}
+}
+
+func (m *MPV) AudioDevices(ctx context.Context) ([]AudioDevice, error) {
+	data, err := m.sendResult(ctx, []any{"get_property", "audio-device-list"})
+	if err != nil {
+		return nil, err
+	}
+	raw, err := json.Marshal(data)
+	if err != nil {
+		return nil, err
+	}
+	var devices []AudioDevice
+	if err := json.Unmarshal(raw, &devices); err != nil {
+		return nil, err
+	}
+	return devices, nil
+}
+func (m *MPV) SetAudioDevice(ctx context.Context, name string) error {
+	return m.send(ctx, []any{"set_property", "audio-device", name})
+}
+func (m *MPV) CurrentAudioDevice(ctx context.Context) (string, error) {
+	value, err := m.sendResult(ctx, []any{"get_property", "audio-device"})
+	if err != nil {
+		return "", err
+	}
+	name, ok := value.(string)
+	if !ok {
+		return "", errors.New("mpv returned an invalid audio device")
+	}
+	return name, nil
 }
 
 func (m *MPV) Load(ctx context.Context, value string) error {

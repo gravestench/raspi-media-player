@@ -1,4 +1,4 @@
-const state = { snapshot: null, queueSignature: '', session: null, pendingSignup: null, source: null, stations: [], playlists: [], enrichmentTitle: '', enrichmentGeneration: 0, artworkURL: '', setupStep: 0 };
+const state = { snapshot: null, queueSignature: '', session: null, pendingSignup: null, source: null, stations: [], playlists: [], enrichmentTitle: '', enrichmentGeneration: 0, artworkURL: '', setupStep: 0, updateCandidate: null, updatePolling: false };
 const $ = selector => document.querySelector(selector);
 
 function cookie(name) {
@@ -285,7 +285,7 @@ function navigate() {
   document.querySelectorAll('.app-page').forEach(section => { section.hidden = section.dataset.page !== page; });
   document.querySelectorAll('.primary-nav a,.mobile-nav a').forEach(link => link.classList.toggle('active', link.getAttribute('href') === `#${page}`));
   if (page === 'account') loadAccount();
-  if (page === 'admin') loadAdmin();
+  if (page === 'admin') { loadAdmin(); loadNetwork(); loadUpdates(); loadAudio(); }
   document.querySelector('main')?.focus({ preventScroll: true });
 }
 
@@ -312,12 +312,241 @@ async function loadAdmin() {
   const root = $('#admin-settings'); root.innerHTML = '<p class="loading-card">Loading configuration…</p>';
   try {
     const [settingsBody, usersBody] = await Promise.all([api('/api/v1/admin/settings'), api('/api/v1/admin/users')]); root.replaceChildren();
-    const groups = new Map(); settingsBody.settings.forEach(setting => { if (!groups.has(setting.category)) groups.set(setting.category, []); groups.get(setting.category).push(setting); });
+    const groups = new Map(); settingsBody.settings.filter(setting => setting.key !== 'update_channel').forEach(setting => { if (!groups.has(setting.category)) groups.set(setting.category, []); groups.get(setting.category).push(setting); });
     groups.forEach((items, category) => { const section = document.createElement('section'); section.className = 'settings-group'; const heading = document.createElement('h3'); heading.textContent = category; section.append(heading); items.forEach(setting => section.append(renderSetting(setting))); root.append(section); });
     const link = document.createElement('a'); link.href = settingsBody.links.lastfm_create_key; link.target = '_blank'; link.rel = 'noopener noreferrer'; link.textContent = 'Create a Last.fm API key ↗'; root.querySelector('.settings-group:nth-child(3)')?.append(link);
     renderAdminUsers(usersBody.users || []);
   } catch (error) { root.textContent = error.message; }
 }
+
+function audioName(name, status) {
+  if (name === 'auto') return 'System default';
+  const local = status.local_devices?.find(device => device.name === name);
+  if (local) return local.description || local.name;
+  const speaker = status.bluetooth?.devices?.find(device => `alsa/bluealsa:DEV=${device.address},PROFILE=a2dp` === name);
+  return speaker ? speaker.name || speaker.address : name;
+}
+function fillAudioChoices(select, status, includeBluetooth, selected) {
+  select.replaceChildren();
+  const options = [...(status.local_devices || [])];
+  if (includeBluetooth) (status.bluetooth?.devices || []).filter(device => device.audio && device.paired).forEach(device => options.push({ name:`alsa/bluealsa:DEV=${device.address},PROFILE=a2dp`, description:device.name || device.address }));
+  if (selected && !options.some(device => device.name === selected)) options.push({ name:selected, description:`Configured: ${selected}` });
+  options.forEach(device => { const option = document.createElement('option'); option.value = device.name; option.textContent = device.description || device.name; select.append(option); });
+  select.value = selected;
+}
+function renderAudio(status) {
+  state.audio = status;
+  $('#audio-status').textContent = `Preferred: ${audioName(status.preferred,status)} · Local fallback: ${audioName(status.fallback,status)}`;
+  $('#audio-active').textContent = `Playing through: ${audioName(status.active,status)}${status.active !== status.preferred ? ' (fallback)' : ''}`;
+  fillAudioChoices($('#audio-preferred'),status,true,status.preferred);
+  fillAudioChoices($('#audio-fallback'),status,false,status.fallback);
+  $('#audio-bluetooth-status').textContent = status.bluetooth?.error || (status.bluetooth?.available ? 'Select a paired speaker as the preferred output.' : 'Bluetooth adapter unavailable; local outputs remain available.');
+  const root = $('#audio-devices'); root.replaceChildren();
+  const speakers = (status.bluetooth?.devices || []).filter(device => device.audio);
+  speakers.forEach(device => {
+    const row = document.createElement('div'); row.className = 'audio-device-row';
+    const details = document.createElement('div'); details.className = 'audio-device-info';
+    const title = document.createElement('strong'); title.textContent = device.name || device.address;
+    const sub = document.createElement('small'); sub.textContent = `${device.address} · ${device.connected ? device.ready ? 'Audio ready' : 'Connected, waiting for audio' : device.paired ? 'Paired' : 'Not paired'}`;
+    details.append(title,sub); row.append(details);
+    const buttons = document.createElement('div'); buttons.className = 'audio-device-actions';
+    if (!device.paired) buttons.append(actionButton('Pair', `Pair ${device.name || device.address}`, event => audioDeviceAction(event.currentTarget,'pair',device.address)));
+    else {
+      if (!device.connected) buttons.append(actionButton('Connect', `Connect ${device.name || device.address}`, event => audioDeviceAction(event.currentTarget,'connect',device.address)));
+      else buttons.append(actionButton('Disconnect', `Disconnect ${device.name || device.address}`, event => audioDeviceAction(event.currentTarget,'disconnect',device.address)));
+      buttons.append(actionButton('Forget', `Forget ${device.name || device.address}`, event => audioDeviceAction(event.currentTarget,'device',device.address)));
+    }
+    row.append(buttons); root.append(row);
+  });
+  if (!speakers.length) root.textContent = 'No audio speakers found. Put one in pairing mode and scan nearby.';
+}
+async function loadAudio() {
+  try { renderAudio(await api('/api/v1/admin/audio')); }
+  catch (error) { $('#audio-status').textContent = `Audio controls unavailable: ${error.message}`; $('#audio-active').textContent = ''; $('#audio-bluetooth-status').textContent = ''; $('#audio-devices').replaceChildren(); }
+}
+async function audioDeviceAction(button,operation,address) {
+  button.disabled = true;
+  try {
+    const path = operation === 'device' ? 'device' : operation;
+    const method = operation === 'device' ? 'DELETE' : 'POST';
+    renderAudio(await api(`/api/v1/admin/audio/${path}`,{method,body:JSON.stringify({address})}));
+    showToast(`${operation === 'device' ? 'Forgot' : operation === 'pair' ? 'Paired' : operation === 'connect' ? 'Connected' : 'Disconnected'} Bluetooth speaker.`);
+  } catch (error) { $('#audio-bluetooth-status').textContent = error.message; button.disabled = false; }
+}
+$('#audio-preferred').addEventListener('change',async event => {
+  const select = event.currentTarget; select.disabled = true;
+  try { renderAudio(await api('/api/v1/admin/audio/output',{method:'PUT',body:JSON.stringify({name:select.value})})); showToast('Preferred audio output saved.'); }
+  catch (error) { showToast(error.message); await loadAudio(); }
+  finally { select.disabled = false; }
+});
+$('#audio-fallback').addEventListener('change',async event => {
+  const select = event.currentTarget; select.disabled = true;
+  try { renderAudio(await api('/api/v1/admin/audio/fallback',{method:'PUT',body:JSON.stringify({name:select.value})})); showToast('Local fallback saved.'); }
+  catch (error) { showToast(error.message); await loadAudio(); }
+  finally { select.disabled = false; }
+});
+$('#audio-scan').addEventListener('click',async event => {
+  const button = event.currentTarget; button.disabled = true; $('#audio-bluetooth-status').textContent = 'Scanning for nearby speakers…';
+  try { renderAudio(await api('/api/v1/admin/audio/scan',{method:'POST'})); }
+  catch (error) { $('#audio-bluetooth-status').textContent = `Scan failed: ${error.message}`; }
+  finally { button.disabled = false; }
+});
+
+async function loadUpdates() {
+  try {
+    const value = await api('/api/v1/admin/update');
+    $('#update-installed').textContent = `Installed: ${value.installed.version}${value.installed.commit ? ` · ${value.installed.commit.slice(0, 12)}` : ''}`;
+    $('#update-channel').value = value.channel || 'stable';
+    renderUpdateStatus(value.status);
+    if (['checking', 'downloading', 'installing', 'rolling_back'].includes(value.status.phase)) {
+      pollUpdate();
+    } else {
+      await checkUpdates();
+    }
+  } catch (error) {
+    $('#update-installed').textContent = 'Software updates are unavailable on this installation.';
+    $('#update-candidate').textContent = '';
+    $('#update-upgrade').hidden = true;
+  }
+}
+
+async function checkUpdates() {
+  const button = $('#update-check'); button.disabled = true;
+  $('#update-candidate').textContent = 'Checking GitHub releases…';
+  $('#update-upgrade').hidden = true;
+  state.updateCandidate = null;
+  try {
+    const candidate = await api('/api/v1/admin/update/check', { method:'POST', body:JSON.stringify({ channel:$('#update-channel').value }) });
+    state.updateCandidate = candidate;
+    $('#update-candidate').textContent = candidate.newer
+      ? `${candidate.version} is available for ${candidate.channel}. Playback will pause during installation.`
+      : `${candidate.version} is available on ${candidate.channel}, but ${candidate.reason || 'it is not newer than the installed build'}.`;
+    $('#update-upgrade').hidden = !candidate.newer;
+    const link = $('#update-release');
+    try { const url = new URL(candidate.release_url); link.hidden = url.protocol !== 'https:' || url.hostname !== 'github.com'; if (!link.hidden) link.href = url.href; }
+    catch { link.hidden = true; }
+  } catch (error) {
+    $('#update-candidate').textContent = `Could not check releases: ${error.message}`;
+    $('#update-release').hidden = true;
+  } finally { button.disabled = false; }
+}
+
+function renderUpdateStatus(status) {
+  const phase = status?.phase || 'idle';
+  const messages = { checking:'Checking release identity…', downloading:'Downloading and verifying the release…', installing:'Installing and restarting the jukebox…', rolling_back:'The new version failed; restoring the previous installation…', complete:`Upgrade to ${status?.to_version || 'the new version'} completed.`, rolled_back:`Upgrade failed and the previous version was restored. ${status?.error || ''}`, failed:`Upgrade failed. ${status?.error || ''}` };
+  $('#update-progress').textContent = messages[phase] || '';
+}
+
+async function pollUpdate() {
+  if (state.updatePolling) return;
+  state.updatePolling = true;
+  const deadline = Date.now() + 5 * 60 * 1000;
+  while (Date.now() < deadline) {
+    await new Promise(resolve => setTimeout(resolve, 1500));
+    try {
+      const value = await api('/api/v1/admin/update');
+      $('#update-installed').textContent = `Installed: ${value.installed.version}${value.installed.commit ? ` · ${value.installed.commit.slice(0, 12)}` : ''}`;
+      renderUpdateStatus(value.status);
+      if (['complete', 'rolled_back', 'failed'].includes(value.status.phase)) {
+        state.updatePolling = false;
+        await checkUpdates();
+        return;
+      }
+    } catch { $('#update-progress').textContent = 'Reconnecting while the jukebox restarts…'; }
+  }
+  state.updatePolling = false;
+  $('#update-progress').textContent = 'Upgrade status is taking longer than expected. Refresh Admin to check the result.';
+}
+
+$('#update-channel').addEventListener('change', checkUpdates);
+$('#update-check').addEventListener('click', checkUpdates);
+$('#update-upgrade').addEventListener('click', async () => {
+  const candidate = state.updateCandidate;
+  if (!candidate?.newer || !confirm(`Upgrade the jukebox to ${candidate.version}? Playback and this page will briefly disconnect.`)) return;
+  const button = $('#update-upgrade'); button.disabled = true;
+  try {
+    await api('/api/v1/admin/update/install', { method:'POST', body:JSON.stringify({ channel:candidate.channel, version:candidate.version, commit:candidate.commit }) });
+    button.hidden = true;
+    $('#update-progress').textContent = 'Upgrade started. Waiting for the jukebox to restart…';
+    pollUpdate();
+  } catch (error) { showToast(error.message); button.disabled = false; }
+});
+
+async function loadNetwork() {
+  const status = $('#network-status');
+  try {
+    const value = await api('/api/v1/admin/network');
+    state.network = value;
+    status.textContent = value.mode === 'hotspot'
+      ? `The Pi is sharing an open network called ${value.hotspot_ssid}.`
+      : value.mode === 'client' ? `Connected to ${value.ssid || 'Wi-Fi'}.` : 'The Pi is looking for a saved Wi-Fi network.';
+    const address = $('#network-address');
+    address.textContent = `Device: ${value.hostname}.local${value.address ? ` · Address: ${value.address}` : ''}`;
+    const saved = $('#network-saved'); saved.replaceChildren();
+    (value.saved || []).forEach(profile => {
+      const row = document.createElement('div'); row.className = 'network-row';
+      const name = document.createElement('strong'); name.textContent = profile.ssid;
+      const connect = actionButton('Connect', `Connect Pi to ${profile.ssid}`, () => beginNetworkConnect(profile.ssid));
+      const forget = actionButton('Forget', `Forget ${profile.ssid}`, async () => {
+        try { await api('/api/v1/admin/network', { method:'DELETE', body:JSON.stringify({ ssid:profile.ssid }) }); await loadNetwork(); showToast(`${profile.ssid} forgotten.`); }
+        catch (error) { showToast(error.message); }
+      });
+      forget.classList.add('button-quiet', 'dark-text'); row.append(name, connect, forget); saved.append(row);
+    });
+    if (!value.saved?.length) saved.textContent = 'No Wi-Fi networks saved yet.';
+    $('#network-pending').hidden = !value.pending_ssid || value.mode !== 'client';
+    if (value.pending_ssid && value.mode === 'client') $('#network-pending-text').textContent = `The Pi joined ${value.pending_ssid}. Confirm it is reachable from your phone to keep this connection.`;
+  } catch (error) {
+    status.textContent = `Wi-Fi controls are unavailable: ${error.message}`;
+    $('#network-address').textContent = '';
+    $('#network-saved').textContent = 'NetworkManager is required on the Pi.';
+    $('#network-pending').hidden = true;
+  }
+}
+
+async function beginNetworkConnect(ssid) {
+  try {
+    await api('/api/v1/admin/network/connect', { method:'POST', body:JSON.stringify({ ssid }) });
+    const hostname = state.network?.hostname || 'jukebox';
+    const handoff = $('#network-handoff'); handoff.replaceChildren(); handoff.hidden = false;
+    const title = document.createElement('strong'); title.textContent = `Switching the Pi to ${ssid}`;
+    const instructions = document.createElement('p'); instructions.textContent = `Your phone will disconnect from the Pi hotspot. Join ${ssid} on your phone, then open the media center and confirm the connection within two minutes. If it fails, reconnect to ${state.network?.hotspot_ssid || 'the Pi hotspot'}.`;
+    const address = document.createElement('a'); address.href = `http://${hostname}.local:8080/#admin`; address.textContent = `${hostname}.local:8080`;
+    const fallback = document.createElement('small'); fallback.textContent = 'If the Pi hotspot returns, use http://10.42.0.1:8080.';
+    handoff.append(title, instructions, address, fallback);
+  } catch (error) { showToast(error.message); }
+}
+
+$('#network-form').addEventListener('submit', async event => {
+  event.preventDefault(); const button = event.submitter; button.disabled = true;
+  const ssid = $('#network-ssid').value;
+  try {
+    await api('/api/v1/admin/network', { method:'PUT', body:JSON.stringify({ ssid, password:$('#network-password').value, hidden:$('#network-hidden').checked }) });
+    $('#network-password').value = '';
+    await loadNetwork();
+    await beginNetworkConnect(ssid);
+  } catch (error) { showToast(error.message); }
+  finally { button.disabled = false; }
+});
+
+$('#network-confirm').addEventListener('click', async () => {
+  try { await api('/api/v1/admin/network/confirm', { method:'POST' }); await loadNetwork(); showToast('Wi-Fi connection confirmed.'); }
+  catch (error) { showToast(error.message); }
+});
+
+$('#network-scan').addEventListener('click', async () => {
+  const found = $('#network-found'); found.textContent = 'Looking for nearby networks…';
+  try {
+    const value = await api('/api/v1/admin/network/scan'); found.replaceChildren();
+    (value.networks || []).forEach(item => {
+      const button = document.createElement('button'); button.className = 'network-choice'; button.type = 'button';
+      button.textContent = `${item.ssid} · ${item.signal}%${item.security && item.security !== '--' ? ` · ${item.security}` : ''}`;
+      button.addEventListener('click', () => { $('#network-ssid').value = item.ssid; $('#network-password').focus(); });
+      found.append(button);
+    });
+    if (!value.networks?.length) found.textContent = 'No networks found. You can type the name above.';
+  } catch (error) { found.textContent = 'Scanning is unavailable right now. Type the network name above.'; }
+});
 function renderSetting(setting) {
   const form = document.createElement('form'); form.className = 'setting-row'; const copy = document.createElement('div'); const label = document.createElement('strong'); label.textContent = setting.label; const description = document.createElement('small'); description.textContent = setting.description + (setting.restart_required ? ' Applies after service restart.' : ''); copy.append(label, description);
   let input; if (setting.type === 'select') { input = document.createElement('select'); setting.options.forEach(value => { const option = document.createElement('option'); option.value = value; option.textContent = value.replaceAll('_', ' '); option.selected = value === setting.value; input.append(option); }); } else if (setting.type === 'boolean') { input = document.createElement('select'); [['true','On'],['false','Off']].forEach(([value,text]) => { const option = new Option(text,value,value === setting.value,value === setting.value); input.append(option); }); } else { input = document.createElement('input'); input.type = setting.secret ? 'password' : setting.type === 'number' ? 'number' : 'text'; input.value = setting.secret ? '' : setting.value || ''; input.placeholder = setting.secret && setting.configured ? 'Configured — enter to replace' : ''; }

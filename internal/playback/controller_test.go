@@ -56,6 +56,40 @@ func TestControllerRetriesBeforeFailure(t *testing.T) {
 	}
 }
 
+func TestControllerPreparesAudioBeforeLoadingQueue(t *testing.T) {
+	db, err := database.Open(filepath.Join(t.TempDir(), "startup.sqlite"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	store := queuepkg.NewStore(db)
+	if _, _, err := store.Add(context.Background(), "https://example.com/queued.mp3", "", nil, 10); err != nil {
+		t.Fatal(err)
+	}
+	fake := player.NewFake()
+	controller := New(slog.New(slog.NewTextHandler(io.Discard, nil)), store, fake)
+	defer controller.Close()
+	entered, release := make(chan struct{}), make(chan struct{})
+	started := make(chan error, 1)
+	go func() {
+		started <- controller.Start(context.Background(), func(context.Context) { close(entered); <-release })
+	}()
+	select {
+	case <-entered:
+	case <-time.After(time.Second):
+		t.Fatal("startup hook did not run")
+	}
+	time.Sleep(350 * time.Millisecond)
+	if len(fake.URLs()) != 0 {
+		t.Fatal("queue loaded before audio preparation")
+	}
+	close(release)
+	if err := <-started; err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, "queued item after audio preparation", func() bool { return len(fake.URLs()) == 1 })
+}
+
 func waitFor(t *testing.T, description string, condition func() bool) {
 	t.Helper()
 	deadline := time.Now().Add(3 * time.Second)
