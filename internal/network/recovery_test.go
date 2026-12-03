@@ -9,12 +9,16 @@ import (
 )
 
 type fakeController struct {
-	mode          string
-	ssid          string
-	activateCount int
-	connectCount  int
-	disabledSSID  string
-	connectErr    error
+	mode              string
+	ssid              string
+	activateCount     int
+	connectCount      int
+	disabledSSID      string
+	connectErr        error
+	alternateSSID     string
+	alternateCount    int
+	alternateOnlyAuto bool
+	alternateDelay    time.Duration
 }
 
 func (f *fakeController) Status(context.Context) (Status, error) {
@@ -36,6 +40,19 @@ func (f *fakeController) Connect(_ context.Context, _ string) error {
 	return nil
 }
 
+func (f *fakeController) ConnectAlternate(_ context.Context, _ string, onlyAuto bool) (string, error) {
+	f.alternateCount++
+	f.alternateOnlyAuto = onlyAuto
+	if f.alternateDelay > 0 {
+		time.Sleep(f.alternateDelay)
+	}
+	if f.alternateSSID != "" {
+		f.mode = "client"
+		f.ssid = f.alternateSSID
+	}
+	return f.alternateSSID, nil
+}
+
 func (f *fakeController) DisableAutoconnect(_ context.Context, ssid string) error {
 	f.disabledSSID = ssid
 	return nil
@@ -54,8 +71,21 @@ func TestRecoveryStartsHotspotAfterNoSavedWiFiConnects(t *testing.T) {
 	if err := recovery.Step(context.Background(), start.Add(31*time.Second)); err != nil {
 		t.Fatal(err)
 	}
-	if controller.activateCount != 1 || controller.mode != "hotspot" {
+	if controller.alternateCount != 1 || !controller.alternateOnlyAuto || controller.activateCount != 1 || controller.mode != "hotspot" {
 		t.Fatalf("hotspot was not started after timeout: %#v", controller)
+	}
+}
+
+func TestRecoveryTriesAnotherSavedNetworkBeforeHotspot(t *testing.T) {
+	controller := &fakeController{mode: "disconnected", alternateSSID: "Home"}
+	recovery := NewRecovery(controller, filepath.Join(t.TempDir(), "pending.json"), 30*time.Second, 2*time.Minute)
+	start := time.Now()
+	_ = recovery.Step(context.Background(), start)
+	if err := recovery.Step(context.Background(), start.Add(31*time.Second)); err != nil {
+		t.Fatal(err)
+	}
+	if controller.alternateCount != 1 || !controller.alternateOnlyAuto || controller.activateCount != 0 || controller.mode != "client" {
+		t.Fatalf("another saved network was not tried before hotspot: %#v", controller)
 	}
 }
 
@@ -86,10 +116,45 @@ func TestFailedHandoffReturnsToHotspot(t *testing.T) {
 	}
 }
 
+func TestFailedHandoffTriesAnotherSavedNetworkBeforeHotspot(t *testing.T) {
+	controller := &fakeController{mode: "hotspot", connectErr: errors.New("bad password"), alternateSSID: "Home"}
+	recovery := NewRecovery(controller, filepath.Join(t.TempDir(), "pending.json"), 30*time.Second, 2*time.Minute)
+	if err := recovery.BeginConnect("Cafe"); err != nil {
+		t.Fatal(err)
+	}
+	start := time.Now()
+	if err := recovery.Step(context.Background(), start); err != nil {
+		t.Fatal(err)
+	}
+	if controller.alternateCount != 1 || controller.alternateOnlyAuto || controller.activateCount != 0 || controller.mode != "client" || recovery.Pending() != "Home" {
+		t.Fatalf("another saved network was not tried before hotspot: %#v, pending=%q", controller, recovery.Pending())
+	}
+	if err := recovery.Step(context.Background(), start.Add(121*time.Second)); err != nil {
+		t.Fatal(err)
+	}
+	if controller.activateCount != 1 || controller.disabledSSID != "Home" {
+		t.Fatalf("unconfirmed alternate did not return to hotspot: %#v", controller)
+	}
+}
+
+func TestAlternateHandoffGetsFullConfirmationWindowAfterConnecting(t *testing.T) {
+	controller := &fakeController{mode: "hotspot", connectErr: errors.New("bad password"), alternateSSID: "Home", alternateDelay: 60 * time.Millisecond}
+	recovery := NewRecovery(controller, filepath.Join(t.TempDir(), "pending.json"), 30*time.Second, 40*time.Millisecond)
+	if err := recovery.BeginConnect("Cafe"); err != nil {
+		t.Fatal(err)
+	}
+	if err := recovery.Step(context.Background(), time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	if err := recovery.Confirm(context.Background()); err != nil {
+		t.Fatalf("confirmation window expired during connection attempt: %v", err)
+	}
+}
+
 func TestUnconfirmedHandoffReturnsToHotspotAndDisablesProfile(t *testing.T) {
 	controller := &fakeController{mode: "hotspot"}
 	recovery := NewRecovery(controller, filepath.Join(t.TempDir(), "pending.json"), 30*time.Second, 2*time.Minute)
-	start := time.Date(2026, 11, 20, 12, 0, 0, 0, time.UTC)
+	start := time.Now()
 	if err := recovery.BeginConnect("Isolated Cafe"); err != nil {
 		t.Fatal(err)
 	}

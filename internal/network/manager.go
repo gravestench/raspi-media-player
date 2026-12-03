@@ -117,6 +117,41 @@ func (m *Manager) Connect(ctx context.Context, ssid string) error {
 	return fmt.Errorf("Wi-Fi network %q is not saved", ssid)
 }
 
+func (m *Manager) ConnectAlternate(ctx context.Context, failedSSID string, onlyAuto bool) (string, error) {
+	profiles, err := m.Saved(ctx)
+	if err != nil {
+		return "", err
+	}
+	var lastErr error
+	for _, profile := range profiles {
+		if profile.SSID == failedSSID {
+			continue
+		}
+		if onlyAuto {
+			value, err := m.Runner.Run(ctx, "-g", "connection.autoconnect", "connection", "show", "uuid", profile.UUID)
+			if err != nil {
+				lastErr = err
+				continue
+			}
+			if strings.TrimSpace(value) != "yes" {
+				continue
+			}
+		}
+		if _, err := m.Runner.Run(ctx, "-w", "45", "connection", "up", "uuid", profile.UUID, "ifname", m.Device); err != nil {
+			lastErr = err
+			continue
+		}
+		if !onlyAuto {
+			if _, err := m.Runner.Run(ctx, "connection", "modify", "uuid", profile.UUID, "connection.autoconnect", "yes"); err != nil {
+				lastErr = err
+				continue
+			}
+		}
+		return profile.SSID, nil
+	}
+	return "", lastErr
+}
+
 func (m *Manager) Forget(ctx context.Context, ssid string) error {
 	profiles, err := m.Saved(ctx)
 	if err != nil {

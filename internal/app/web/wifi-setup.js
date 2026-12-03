@@ -71,13 +71,14 @@ async function loadNetwork() {
 function showHandoff(ssid) {
   const hostname = state.network?.hostname || 'jukebox';
   const hotspot = state.network?.hotspot_ssid || 'the Pi hotspot';
+  const alternatives = (state.network?.saved || []).map(profile => profile.ssid).filter(name => name !== ssid);
   const box = $('#wifi-handoff');
   box.replaceChildren();
   box.hidden = false;
   const title = document.createElement('strong');
   title.textContent = `Switching the Pi to ${ssid}`;
   const instructions = document.createElement('p');
-  instructions.textContent = `Your phone will disconnect from the Pi hotspot. Join ${ssid} on your phone, then reopen this setup page, sign in again if asked, and confirm the connection within two minutes. If it fails, reconnect to ${hotspot}.`;
+  instructions.textContent = `Your phone will disconnect from the Pi hotspot. Join ${ssid}, reopen this page, sign in again if asked, and confirm within two minutes.${alternatives.length ? ` If ${ssid} fails, the Pi will try ${alternatives.join(', ')}. Try those networks on your phone and confirm whichever opens this page.` : ''} If no network works or time runs out, reconnect to ${hotspot}.`;
   const address = document.createElement('a');
   address.href = `http://${hostname}.local:8080/wifi-setup.html`;
   address.textContent = `${hostname}.local:8080/wifi-setup.html`;

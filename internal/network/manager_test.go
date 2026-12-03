@@ -132,6 +132,50 @@ func TestConnectUsesSavedProfileUUID(t *testing.T) {
 	}
 }
 
+func TestConnectAlternateSkipsFailedSSIDAndTriesOtherSavedProfiles(t *testing.T) {
+	runner := &recordingRunner{
+		responses: []string{"failed:wifi\nunavailable:wifi\nother:wifi\n", "Cafe\n", "Away\n", "Home\n", "", "", ""},
+		errors:    []error{nil, nil, nil, nil, errors.New("out of range"), nil, nil},
+	}
+	connected, err := NewManager("wlan0", "abcde", runner).ConnectAlternate(context.Background(), "Cafe", false)
+	if err != nil || connected != "Home" {
+		t.Fatalf("ConnectAlternate() = %q, %v", connected, err)
+	}
+	failed := runner.calls[len(runner.calls)-3]
+	connect := runner.calls[len(runner.calls)-2]
+	keep := runner.calls[len(runner.calls)-1]
+	if !reflect.DeepEqual(failed, []string{"-w", "45", "connection", "up", "uuid", "unavailable", "ifname", "wlan0"}) ||
+		!reflect.DeepEqual(connect, []string{"-w", "45", "connection", "up", "uuid", "other", "ifname", "wlan0"}) ||
+		!reflect.DeepEqual(keep, []string{"connection", "modify", "uuid", "other", "connection.autoconnect", "yes"}) {
+		t.Fatalf("ConnectAlternate() called nmcli with %#v", runner.calls)
+	}
+}
+
+func TestConnectAlternateOnBootSkipsProfilesWithAutoconnectDisabled(t *testing.T) {
+	runner := &recordingRunner{responses: []string{
+		"unconfirmed:wifi\nhome:wifi\n", "Unconfirmed\n", "Home\n", "no\n", "yes\n", "",
+	}}
+	connected, err := NewManager("wlan0", "abcde", runner).ConnectAlternate(context.Background(), "", true)
+	if err != nil || connected != "Home" {
+		t.Fatalf("ConnectAlternate() = %q, %v", connected, err)
+	}
+	last := runner.calls[len(runner.calls)-1]
+	if !reflect.DeepEqual(last, []string{"-w", "45", "connection", "up", "uuid", "home", "ifname", "wlan0"}) {
+		t.Fatalf("boot retry did not use the confirmed profile: %#v", runner.calls)
+	}
+}
+
+func TestConnectAlternateDoesNotReportSuccessWhenAutoconnectUpdateFails(t *testing.T) {
+	runner := &recordingRunner{
+		responses: []string{"home:wifi\n", "Home\n", "", ""},
+		errors:    []error{nil, nil, nil, errors.New("cannot save profile")},
+	}
+	connected, err := NewManager("wlan0", "abcde", runner).ConnectAlternate(context.Background(), "", false)
+	if connected != "" || err == nil {
+		t.Fatalf("ConnectAlternate() = %q, %v; expected recoverable failure", connected, err)
+	}
+}
+
 func TestForgetDeletesOnlyMatchingWiFiProfile(t *testing.T) {
 	uuid := "11111111-1111-1111-1111-111111111111"
 	runner := &recordingRunner{responses: []string{uuid + ":802-11-wireless\n", "Coffee:Guest\n", ""}}

@@ -56,7 +56,8 @@ permanent MAC, AP support, and `dnsmasq`.
 
 The phone must join the same Wi-Fi, reopen the web UI at
 `http://jukebox-<id>.local:8080` or the Pi's new LAN address, and confirm the
-connection within two minutes. A wrong password, network isolation, or missed
-confirmation returns the Pi to its hotspot. Rejoin `Jukebox-<id>` and try
-again. The saved profile is retained, but a timed-out handoff has its automatic
-connection disabled until you choose Connect again.
+connection within two minutes. If the selected network fails, the Pi tries any
+other saved networks, then returns to its hotspot if none connect. Network
+isolation or missed confirmation also returns it to the hotspot. Rejoin
+`Jukebox-<id>` and try again. The saved profile is retained, but a timed-out
+handoff has its automatic connection disabled until you choose Connect again.

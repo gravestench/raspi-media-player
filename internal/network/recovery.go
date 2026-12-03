@@ -16,6 +16,7 @@ type WiFiController interface {
 	Status(context.Context) (Status, error)
 	ActivateHotspot(context.Context) error
 	Connect(context.Context, string) error
+	ConnectAlternate(context.Context, string, bool) (string, error)
 	DisableAutoconnect(context.Context, string) error
 }
 
@@ -107,13 +108,26 @@ func (r *Recovery) Step(ctx context.Context, now time.Time) error {
 		switch r.pending.Phase {
 		case "queued":
 			if err := r.controller.Connect(ctx, r.pending.SSID); err != nil {
-				if fallbackErr := r.restoreHotspot(ctx); fallbackErr != nil {
+				if disableErr := r.controller.DisableAutoconnect(ctx, r.pending.SSID); disableErr != nil {
+					log.Printf("disable failed Wi-Fi autoconnect: %v", disableErr)
+				}
+				alternateSSID, alternateErr := r.controller.ConnectAlternate(ctx, r.pending.SSID, false)
+				if alternateErr != nil {
+					log.Printf("connect to another saved Wi-Fi: %v", alternateErr)
+				}
+				if alternateSSID != "" {
+					r.pending.SSID = alternateSSID
+					r.pending.Phase = "awaiting_confirmation"
+					r.pending.Deadline = time.Now().Add(r.confirmWithin)
+					return r.writePending()
+				}
+				if fallbackErr := r.controller.ActivateHotspot(ctx); fallbackErr != nil {
 					return fmt.Errorf("connect failed: %v; fallback failed: %w", err, fallbackErr)
 				}
 				return r.clearPending()
 			}
 			r.pending.Phase = "awaiting_confirmation"
-			r.pending.Deadline = now.Add(r.confirmWithin)
+			r.pending.Deadline = time.Now().Add(r.confirmWithin)
 			return r.writePending()
 		case "awaiting_confirmation":
 			if now.Before(r.pending.Deadline) {
@@ -138,6 +152,14 @@ func (r *Recovery) Step(ctx context.Context, now time.Time) error {
 		return nil
 	}
 	if now.Sub(r.disconnectedSince) >= r.reconnectAfter {
+		alternateSSID, alternateErr := r.controller.ConnectAlternate(ctx, "", true)
+		if alternateErr != nil {
+			log.Printf("retry saved Wi-Fi before hotspot: %v", alternateErr)
+		}
+		if alternateSSID != "" {
+			r.disconnectedSince = time.Time{}
+			return nil
+		}
 		if err := r.controller.ActivateHotspot(ctx); err != nil {
 			return err
 		}
