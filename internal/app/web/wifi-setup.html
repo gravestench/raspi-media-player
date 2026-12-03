@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#12160f">
+  <title>Wi-Fi setup · House Jukebox</title>
+  <link rel="stylesheet" href="/style.css">
+  <link rel="stylesheet" href="/wifi-setup.css">
+</head>
+<body class="wifi-setup-body">
+  <main class="wifi-setup">
+    <header class="wifi-setup-header">
+      <span class="brand-mark" aria-hidden="true">♪</span>
+      <div>
+        <p class="wifi-setup-eyebrow">HOUSE JUKEBOX</p>
+        <h1>Connect this Pi to Wi-Fi</h1>
+        <p>Use your phone to choose the Wi-Fi network for this Pi.</p>
+      </div>
+    </header>
+
+    <section id="wifi-loading" class="wifi-setup-card" role="status">Checking the Pi…</section>
+
+    <section id="wifi-first-run" class="wifi-setup-card" hidden aria-labelledby="wifi-first-run-heading">
+      <h2 id="wifi-first-run-heading">Finish the first setup</h2>
+      <p>Create the first administrator before configuring Wi-Fi.</p>
+      <a class="button button-primary wifi-setup-link" href="/">Open first-time setup</a>
+    </section>
+
+    <section id="wifi-login" class="wifi-setup-card" hidden aria-labelledby="wifi-login-heading">
+      <h2 id="wifi-login-heading">Administrator sign-in</h2>
+      <p>Use your existing administrator account to change the Pi’s Wi-Fi.</p>
+      <form id="wifi-login-form" class="wifi-setup-form">
+        <label><span>Username</span><input id="wifi-login-username" required minlength="2" maxlength="32" autocomplete="username"></label>
+        <label><span>Password</span><input id="wifi-login-password" type="password" required autocomplete="current-password"></label>
+        <p id="wifi-login-error" class="form-error" role="alert"></p>
+        <button class="button button-primary" type="submit">Sign in</button>
+      </form>
+    </section>
+
+    <section id="wifi-network" class="wifi-setup-card" hidden aria-labelledby="wifi-network-heading">
+      <h2 id="wifi-network-heading">Wi-Fi setup</h2>
+      <p id="wifi-status" role="status">Checking Wi-Fi…</p>
+      <p id="wifi-address" class="network-note"></p>
+      <div id="wifi-pending" class="network-pending" hidden>
+        <p id="wifi-pending-text"></p>
+        <button id="wifi-confirm" class="button button-primary" type="button">Confirm this connection</button>
+      </div>
+      <div class="wifi-setup-columns">
+        <form id="wifi-network-form" class="wifi-setup-form">
+          <h3>Join a network</h3>
+          <label><span>Wi-Fi name</span><input id="wifi-ssid" required maxlength="32" autocomplete="off"></label>
+          <label><span>Wi-Fi password</span><input id="wifi-password" type="password" minlength="8" maxlength="63" autocomplete="new-password" placeholder="Leave blank for an open network"></label>
+          <button class="button button-primary" type="submit">Save and connect</button>
+        </form>
+        <div class="wifi-setup-list">
+          <h3>Saved networks</h3>
+          <div id="wifi-saved"></div>
+          <button id="wifi-scan" class="button button-quiet dark-text" type="button">Find nearby networks</button>
+          <div id="wifi-found" aria-live="polite"></div>
+        </div>
+      </div>
+      <div id="wifi-handoff" class="network-handoff" role="status" hidden></div>
+      <p id="wifi-action-error" class="form-error" role="alert"></p>
+    </section>
+  </main>
+  <script src="/wifi-setup.js"></script>
+</body>
+</html>

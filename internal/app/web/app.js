@@ -359,7 +359,7 @@ async function beginNetworkConnect(ssid) {
     const title = document.createElement('strong'); title.textContent = `Switching the Pi to ${ssid}`;
     const instructions = document.createElement('p'); instructions.textContent = `Your phone will disconnect from the Pi hotspot. Join ${ssid} on your phone, then open the media center and confirm the connection within two minutes. If it fails, reconnect to ${state.network?.hotspot_ssid || 'the Pi hotspot'}.`;
     const address = document.createElement('a'); address.href = `http://${hostname}.local:8080/#admin`; address.textContent = `${hostname}.local:8080`;
-    const fallback = document.createElement('small'); fallback.textContent = 'If the Pi hotspot returns, use http://10.42.0.1:8080.';
+    const fallback = document.createElement('small'); fallback.textContent = 'If the Pi hotspot returns, use http://10.42.0.1:8080/wifi-setup.html.';
     handoff.append(title, instructions, address, fallback);
   } catch (error) { showToast(error.message); }
 }

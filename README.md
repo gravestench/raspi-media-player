@@ -75,8 +75,9 @@ required on the Pi.
 3. Open `http://jukebox-<id>.local:8080` and complete the guided installation.
 
 After installation, if the Pi cannot join saved Wi-Fi, it opens the passwordless
-`Jukebox-<id>` hotspot. Connect a phone and use the captive prompt or
-`http://10.42.0.1:8080` to manage Wi-Fi from Admin.
+`Jukebox-<id>` hotspot. Connect a phone and use the captive prompt or open
+`http://10.42.0.1:8080/wifi-setup.html` for the dedicated administrator Wi-Fi
+page. Wi-Fi controls also remain in Admin.
 
 Existing `/etc/default/raspi-media-player` configuration and SQLite data are
 preserved by upgrades. Read the full [installation guide](docs/installation.md)

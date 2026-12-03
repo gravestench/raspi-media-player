@@ -76,12 +76,14 @@ The important installed paths are:
 
 On later boots, the Pi tries saved Wi-Fi connections first. If it cannot join
 one, it opens `Jukebox-<id>` as a **passwordless** Wi-Fi hotspot. Join it with a
-phone. A captive portal prompt may open the web UI automatically; if it does
-not, open `http://10.42.0.1:8080` in the phone browser. The Admin Wi-Fi panel
-accepts a network name and password (leave the password blank for an open
-network). After connecting, join that network on the phone and confirm the Pi
-is reachable within two minutes. The hotspot returns after a failed or
-unconfirmed handoff. The first deployment still requires initial SSH access.
+phone. A captive portal prompt may open the dedicated Wi-Fi setup page
+automatically; if it does not, open `http://10.42.0.1:8080/wifi-setup.html` in
+the phone browser. Sign in with an existing administrator account, then enter
+the network name and password (leave the password blank for an open network).
+The same controls remain in the normal Admin page. After connecting, join that
+network on the phone, reopen the setup page, and confirm the Pi is reachable
+within two minutes. The hotspot returns after a failed or unconfirmed handoff.
+The first deployment still requires initial SSH access.
 
 ## 4. Complete guided setup
 

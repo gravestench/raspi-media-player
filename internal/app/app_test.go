@@ -137,6 +137,23 @@ func TestStaticIndex(t *testing.T) {
 	}
 }
 
+func TestWiFiSetupPageIsStandalone(t *testing.T) {
+	var logs bytes.Buffer
+	handler := testHandler(t, &logs)
+	response := httptest.NewRecorder()
+	handler.ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/wifi-setup.html", nil))
+	if response.Code != http.StatusOK {
+		t.Fatalf("Wi-Fi setup page returned %d, want 200", response.Code)
+	}
+	page := response.Body.Bytes()
+	if !bytes.Contains(page, []byte("Administrator sign-in")) || !bytes.Contains(page, []byte("/wifi-setup.js")) {
+		t.Fatalf("dedicated sign-in and Wi-Fi script missing: %s", page)
+	}
+	if bytes.Contains(page, []byte("NOW PLAYING")) || bytes.Contains(page, []byte("admin-settings")) {
+		t.Fatal("Wi-Fi setup page included the full player/admin UI")
+	}
+}
+
 func TestEnrichmentEndpointDegradesWhenProviderDisabled(t *testing.T) {
 	var logs bytes.Buffer
 	handler := testHandler(t, &logs)

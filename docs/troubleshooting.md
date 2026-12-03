@@ -44,7 +44,8 @@ firewall/Wi-Fi isolation is not blocking the Pi.
 
 Wait about 30 seconds after boot for saved Wi-Fi attempts. The fallback network
 is `Jukebox-<id>` and has **no password**. If the phone does not open a captive
-page, visit `http://10.42.0.1:8080` manually while connected to the hotspot.
+page, visit `http://10.42.0.1:8080/wifi-setup.html` manually while connected
+to the hotspot.
 Some phones mark the hotspot as having no internet; stay connected to it for
 setup. Use `sudo systemctl status raspi-media-player-networkd` and
 `sudo journalctl -u raspi-media-player-networkd -b` for daemon errors. Run

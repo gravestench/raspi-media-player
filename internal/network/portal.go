@@ -13,7 +13,7 @@ const HotspotAddress = "10.42.0.1"
 
 func PortalHandler() http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		http.Redirect(w, r, "http://"+HotspotAddress+":8080/", http.StatusFound)
+		http.Redirect(w, r, "http://"+HotspotAddress+":8080/wifi-setup.html", http.StatusFound)
 	})
 }
 

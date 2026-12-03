@@ -1,0 +1,27 @@
+.wifi-setup-body { min-height:100vh; padding:clamp(1rem,4vw,3rem) 1rem; background:radial-gradient(circle at 85% 0%,#344321 0,transparent 30%),var(--night); }
+.wifi-setup { width:min(780px,100%); margin:0 auto; }
+.wifi-setup-header { display:flex; align-items:start; gap:1rem; color:#f7f4e9; margin:0 0 2rem; }
+.wifi-setup-header .brand-mark { flex:none; margin-top:.25rem; }
+.wifi-setup-header h1 { font-size:clamp(2rem,6vw,3.5rem); }
+.wifi-setup-header p:last-child { max-width:50ch; color:#c4cbb7; line-height:1.5; }
+.wifi-setup-eyebrow { margin:0; color:var(--green); font-size:.72rem; font-weight:800; letter-spacing:.17em; }
+.wifi-setup-card { padding:clamp(1.25rem,4vw,2rem); border:1px solid var(--line); border-radius:20px; background:var(--panel); box-shadow:0 22px 65px #0005; }
+.wifi-setup-card > p { line-height:1.5; }
+.wifi-setup-link { display:inline-flex; align-items:center; text-decoration:none; margin-top:.75rem; }
+.wifi-setup-form { display:grid; align-content:start; gap:.85rem; }
+.wifi-setup-form .button { justify-self:start; }
+.wifi-setup-form .form-error { margin:0; }
+.wifi-setup-columns { display:grid; grid-template-columns:1fr 1fr; gap:1.5rem; margin-top:1.25rem; }
+.wifi-setup-columns h3 { font-size:1rem; margin:0 0 .2rem; }
+.wifi-setup-list { min-width:0; }
+.wifi-setup-list > .button { margin-top:.8rem; }
+.wifi-setup-body .network-row { flex-wrap:wrap; }
+.wifi-setup-body .network-row strong { flex-basis:100%; }
+.wifi-setup-body .network-row .button { min-height:38px; padding:.45rem .8rem; font-size:.78rem; }
+.wifi-setup-body .network-handoff a { color:#36540e; }
+@media (max-width:650px) {
+  .wifi-setup-body { padding-bottom:2rem; }
+  .wifi-setup-header { margin-bottom:1.25rem; }
+  .wifi-setup-columns { grid-template-columns:1fr; }
+  .wifi-setup-form .button { width:100%; }
+}
