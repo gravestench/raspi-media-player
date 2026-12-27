@@ -420,7 +420,7 @@ function renderSetting(setting) {
   const form = document.createElement('form'); form.className = 'setting-row';
   const copy = document.createElement('div');
   const label = document.createElement('strong'); label.textContent = setting.label;
-  const description = document.createElement('small'); description.textContent = setting.description + (setting.restart_required ? ' Applies after service restart.' : '');
+  const description = document.createElement('small'); description.textContent = setting.description + (setting.type === 'audio_device' ? ' Changes apply immediately when the player is available.' : setting.restart_required ? ' Applies after service restart.' : '');
   copy.append(label, description);
   let input;
   if (setting.type === 'audio_device') {
@@ -453,9 +453,9 @@ function renderSetting(setting) {
     event.preventDefault(); if (setting.read_only) return;
     if (setting.secret && !input.value) return showToast('Enter a new value, or use Remove.');
     try {
-      await api(`/api/v1/admin/settings/${setting.key}`, { method:'PUT', body:JSON.stringify({ value:input.value }) });
+      const result = await api(`/api/v1/admin/settings/${setting.key}`, { method:'PUT', body:JSON.stringify({ value:input.value }) });
       input.value = setting.secret ? '' : input.value;
-      showToast(setting.key === 'audio_device' ? 'Audio output saved. Restart the media player service to use it.' : `${setting.label} saved.`);
+      showToast(setting.key === 'audio_device' ? result.restart_required ? 'Audio output saved. Restart the media player service to use it.' : 'Audio output switched.' : `${setting.label} saved.`);
     } catch (error) { showToast(error.message); }
   });
   if (setting.type === 'audio_device') {

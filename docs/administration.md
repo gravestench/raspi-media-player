@@ -28,7 +28,8 @@ roles. Anonymous users and ordinary accounts receive `401` or `403` from every
 The audio output picker lists the Pi's available ALSA playback devices with
 readable names, such as **Headphone jack** and **USB audio (USB Audio CODEC)**.
 The USB audio entry may be a mixer that identifies itself by its chipset name.
-Select an output and save it, then restart the media player service to apply it.
+Select an output and save it. The running player switches immediately when it
+is available; otherwise the page asks for a media player service restart.
 
 Most low-level settings apply after restarting the daemon. Values stored by the
 admin UI override `/etc/default/raspi-media-player` on the next start. Deployment

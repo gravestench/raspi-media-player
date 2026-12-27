@@ -68,6 +68,16 @@ func New(logger *slog.Logger, queue *queuepkg.Store, output player.Player, optio
 	return &Controller{logger: logger, queue: queue, player: output, done: make(chan struct{}), retryLimit: retryLimit, retries: make(map[string]int), history: history, sources: sources, metadata: metadata}
 }
 
+func (c *Controller) SetAudioDevice(ctx context.Context, value string) error {
+	switcher, ok := c.player.(interface {
+		SetAudioDevice(context.Context, string) error
+	})
+	if !ok {
+		return player.ErrUnavailable
+	}
+	return switcher.SetAudioDevice(ctx, value)
+}
+
 func (c *Controller) Start(parent context.Context) error {
 	c.ctx, c.cancel = context.WithCancel(parent)
 	if err := c.queue.ReconcilePlayback(c.ctx); err != nil {

@@ -174,8 +174,16 @@ func (a *application) updateAdminSetting(w http.ResponseWriter, r *http.Request)
 		a.internalError(w, r, "update admin setting", err)
 		return
 	}
+	restartRequired := true
+	if r.PathValue("key") == "audio_device" && a.playback != nil {
+		if err := a.playback.SetAudioDevice(r.Context(), strings.TrimSpace(request.Value)); err != nil {
+			a.logger.Warn("audio output saved but not applied", "error", err)
+		} else {
+			restartRequired = false
+		}
+	}
 	a.logger.Info("administrator setting updated", "setting", r.PathValue("key"), "user_id", identity.Session.User.ID)
-	writeJSON(w, http.StatusOK, map[string]any{"status": "saved", "restart_required": true})
+	writeJSON(w, http.StatusOK, map[string]any{"status": "saved", "restart_required": restartRequired})
 }
 
 func (a *application) deleteAdminSetting(w http.ResponseWriter, r *http.Request) {

@@ -107,15 +107,18 @@ func (m *MPV) runOnce() error {
 	}
 	_ = os.Remove(m.config.SocketPath)
 	args := []string{"--idle=yes", "--no-video", "--no-terminal", "--input-ipc-server=" + m.config.SocketPath, "--cache=yes", "--cache-secs=" + strconv.Itoa(m.config.CacheSeconds), "--network-timeout=30", "--audio-buffer=2.0"}
-	if m.config.AudioDevice != "" && m.config.AudioDevice != "auto" {
-		args = append(args, "--ao=alsa", "--audio-device="+m.config.AudioDevice)
+	m.mu.Lock()
+	audioDevice := m.config.AudioDevice
+	m.mu.Unlock()
+	if audioDevice != "" && audioDevice != "auto" {
+		args = append(args, "--ao=alsa", "--audio-device="+audioDevice)
 	}
 	cmd := exec.CommandContext(m.ctx, m.config.Binary, args...)
 	if err := cmd.Start(); err != nil {
 		m.signalReady(err)
 		return fmt.Errorf("start mpv: %w", err)
 	}
-	m.logger.Info("mpv process started", "pid", cmd.Process.Pid, "socket", m.config.SocketPath, "audio_device", m.config.AudioDevice)
+	m.logger.Info("mpv process started", "pid", cmd.Process.Pid, "socket", m.config.SocketPath, "audio_device", audioDevice)
 	waitResult := make(chan error, 1)
 	go func() { waitResult <- cmd.Wait() }()
 	var conn net.Conn
@@ -330,6 +333,12 @@ func (m *MPV) Seek(ctx context.Context, value float64) error {
 }
 func (m *MPV) SetVolume(ctx context.Context, value int) error {
 	return m.send(ctx, []any{"set_property", "volume", value})
+}
+func (m *MPV) SetAudioDevice(ctx context.Context, value string) error {
+	m.mu.Lock()
+	m.config.AudioDevice = value
+	m.mu.Unlock()
+	return m.send(ctx, []any{"set_property", "audio-device", value})
 }
 func (m *MPV) Events() <-chan Event { return m.events }
 func (m *MPV) emit(event Event) {
