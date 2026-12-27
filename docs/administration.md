@@ -17,10 +17,18 @@ database backup because there is intentionally no email recovery flow.
 
 ## Administrator area
 
-Signed-in administrators see an **Admin** destination. It contains access,
-queue, playback, library retention, metadata, skip-voting, and YouTube-search
-settings plus account role management. Anonymous users and ordinary accounts
-receive `401` or `403` from every `/api/v1/admin/*` endpoint.
+Signed-in administrators see an **Admin** destination organized into Wi-Fi,
+Audio & playback, Discovery, Household, and Advanced sections. Phones use a
+section picker; larger screens show section buttons. Audio & playback includes
+the output picker, queue, and auto-queue settings. Discovery holds library,
+metadata, and YouTube settings. Household holds access, voting, and administrator
+roles. Anonymous users and ordinary accounts receive `401` or `403` from every
+`/api/v1/admin/*` endpoint.
+
+The audio output picker lists the Pi's available ALSA playback devices with
+readable names, such as **Headphone jack** and **USB audio (USB Audio CODEC)**.
+The USB audio entry may be a mixer that identifies itself by its chipset name.
+Select an output and save it, then restart the media player service to apply it.
 
 Most low-level settings apply after restarting the daemon. Values stored by the
 admin UI override `/etc/default/raspi-media-player` on the next start. Deployment

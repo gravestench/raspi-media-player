@@ -1,4 +1,4 @@
-const state = { snapshot: null, queueSignature: '', session: null, pendingSignup: null, source: null, stations: [], playlists: [], enrichmentTitle: '', enrichmentGeneration: 0, artworkURL: '', setupStep: 0 };
+const state = { snapshot: null, queueSignature: '', session: null, pendingSignup: null, source: null, stations: [], playlists: [], enrichmentTitle: '', enrichmentGeneration: 0, artworkURL: '', setupStep: 0, adminSection: 'network', audioDevices: [] };
 const $ = selector => document.querySelector(selector);
 
 function cookie(name) {
@@ -285,7 +285,7 @@ function navigate() {
   document.querySelectorAll('.app-page').forEach(section => { section.hidden = section.dataset.page !== page; });
   document.querySelectorAll('.primary-nav a,.mobile-nav a').forEach(link => link.classList.toggle('active', link.getAttribute('href') === `#${page}`));
   if (page === 'account') loadAccount();
-  if (page === 'admin') { loadAdmin(); loadNetwork(); }
+  if (page === 'admin') { showAdminSection(state.adminSection); loadAdmin(); loadNetwork(); }
   document.querySelector('main')?.focus({ preventScroll: true });
 }
 
@@ -308,15 +308,44 @@ async function removeAccountHistory(item) { try { await api(`/api/v1/account/his
 async function removeAccountFavorite(item) { try { await api(`/api/v1/stations/${item.id}/favorite`, { method:'PUT', body:JSON.stringify({ favorite:false }) }); await Promise.all([loadAccount(), loadLibrary()]); showToast('Favorite removed.'); } catch (error) { showToast(error.message); } }
 async function queueURL(url, label = 'Item', storedTitle = label) { try { render(await api('/api/v1/queue/items', { method:'POST', body:JSON.stringify({ url, title:storedTitle === 'Item' || storedTitle === 'Stream' ? '' : storedTitle }) })); showToast(`${label} added to the queue.`); } catch (error) { showToast(error.message); } }
 
+const adminCategorySection = { 'Auto-queue':'playback', Playback:'playback', Queue:'playback', Library:'discovery', Metadata:'discovery', YouTube:'discovery', Access:'household', Voting:'household' };
+function showAdminSection(section) {
+  if (!['network','playback','discovery','household','advanced'].includes(section)) return;
+  state.adminSection = section;
+  document.querySelectorAll('[data-admin-panel]').forEach(panel => { panel.hidden = panel.dataset.adminPanel !== section; });
+  document.querySelectorAll('[data-admin-tab]').forEach(button => { button.setAttribute('aria-pressed', String(button.dataset.adminTab === section)); });
+  $('#admin-section-select').value = section;
+}
+document.querySelectorAll('[data-admin-tab]').forEach(button => button.addEventListener('click', () => showAdminSection(button.dataset.adminTab)));
+$('#admin-section-select').addEventListener('change', event => showAdminSection(event.target.value));
+
 async function loadAdmin() {
-  const root = $('#admin-settings'); root.innerHTML = '<p class="loading-card">Loading configuration…</p>';
+  const roots = document.querySelectorAll('.admin-settings');
+  roots.forEach(root => { root.textContent = 'Loading configuration…'; });
   try {
-    const [settingsBody, usersBody] = await Promise.all([api('/api/v1/admin/settings'), api('/api/v1/admin/users')]); root.replaceChildren();
-    const groups = new Map(); settingsBody.settings.forEach(setting => { if (!groups.has(setting.category)) groups.set(setting.category, []); groups.get(setting.category).push(setting); });
-    groups.forEach((items, category) => { const section = document.createElement('section'); section.className = 'settings-group'; const heading = document.createElement('h3'); heading.textContent = category; section.append(heading); items.forEach(setting => section.append(renderSetting(setting))); root.append(section); });
-    const link = document.createElement('a'); link.href = settingsBody.links.lastfm_create_key; link.target = '_blank'; link.rel = 'noopener noreferrer'; link.textContent = 'Create a Last.fm API key ↗'; root.querySelector('.settings-group:nth-child(3)')?.append(link);
+    const [settingsBody, usersBody, audioBody] = await Promise.all([
+      api('/api/v1/admin/settings'),
+      api('/api/v1/admin/users'),
+      api('/api/v1/admin/audio-devices').catch(error => ({ devices:[], error:error.message }))
+    ]);
+    state.audioDevices = audioBody.devices || [];
+    state.audioDevicesError = audioBody.error || '';
+    roots.forEach(root => root.replaceChildren());
+    const groups = new Map();
+    settingsBody.settings.forEach(setting => { if (!groups.has(setting.category)) groups.set(setting.category, []); groups.get(setting.category).push(setting); });
+    groups.forEach((items, category) => {
+      const sectionName = adminCategorySection[category] || 'advanced';
+      const root = $(`#admin-settings-${sectionName}`);
+      const section = document.createElement('section'); section.className = 'settings-group';
+      const heading = document.createElement('h3'); heading.textContent = category; section.append(heading);
+      items.forEach(setting => section.append(renderSetting(setting)));
+      if (category === 'Metadata' && settingsBody.links?.lastfm_create_key) {
+        const link = document.createElement('a'); link.href = settingsBody.links.lastfm_create_key; link.target = '_blank'; link.rel = 'noopener noreferrer'; link.textContent = 'Create a Last.fm API key ↗'; section.append(link);
+      }
+      root.append(section);
+    });
     renderAdminUsers(usersBody.users || []);
-  } catch (error) { root.textContent = error.message; }
+  } catch (error) { roots.forEach(root => { root.textContent = error.message; }); }
 }
 
 async function loadNetwork() {
@@ -388,10 +417,50 @@ $('#network-scan').addEventListener('click', async () => {
   } catch (error) { found.textContent = 'Scanning is unavailable right now. Type the network name above.'; }
 });
 function renderSetting(setting) {
-  const form = document.createElement('form'); form.className = 'setting-row'; const copy = document.createElement('div'); const label = document.createElement('strong'); label.textContent = setting.label; const description = document.createElement('small'); description.textContent = setting.description + (setting.restart_required ? ' Applies after service restart.' : ''); copy.append(label, description);
-  let input; if (setting.type === 'select') { input = document.createElement('select'); setting.options.forEach(value => { const option = document.createElement('option'); option.value = value; option.textContent = value.replaceAll('_', ' '); option.selected = value === setting.value; input.append(option); }); } else if (setting.type === 'boolean') { input = document.createElement('select'); [['true','On'],['false','Off']].forEach(([value,text]) => { const option = new Option(text,value,value === setting.value,value === setting.value); input.append(option); }); } else { input = document.createElement('input'); input.type = setting.secret ? 'password' : setting.type === 'number' ? 'number' : 'text'; input.value = setting.secret ? '' : setting.value || ''; input.placeholder = setting.secret && setting.configured ? 'Configured — enter to replace' : ''; }
-  if (setting.read_only) input.disabled = true;
-  input.setAttribute('aria-label', setting.label); const save = document.createElement('button'); save.className = 'button button-primary'; save.type = 'submit'; save.textContent = 'Save'; if (setting.read_only) save.hidden = true; form.append(copy, input, save); form.addEventListener('submit', async event => { event.preventDefault(); if (setting.read_only) return; if (setting.secret && !input.value) return showToast('Enter a new value, or use Remove.'); try { await api(`/api/v1/admin/settings/${setting.key}`, { method:'PUT', body:JSON.stringify({ value:input.value }) }); input.value = setting.secret ? '' : input.value; showToast(`${setting.label} saved.`); } catch (error) { showToast(error.message); } });
+  const form = document.createElement('form'); form.className = 'setting-row';
+  const copy = document.createElement('div');
+  const label = document.createElement('strong'); label.textContent = setting.label;
+  const description = document.createElement('small'); description.textContent = setting.description + (setting.restart_required ? ' Applies after service restart.' : '');
+  copy.append(label, description);
+  let input;
+  if (setting.type === 'audio_device') {
+    input = document.createElement('select');
+    state.audioDevices.forEach(device => {
+      const option = document.createElement('option'); option.value = device.value; option.textContent = device.name; input.append(option);
+    });
+    if (!state.audioDevices.some(device => device.value === setting.value) && setting.value) {
+      const previous = document.createElement('option'); previous.value = setting.value; previous.textContent = 'Previously selected output (disconnected)'; input.prepend(previous);
+    }
+    if (!state.audioDevices.length && !setting.value) {
+      const unavailable = document.createElement('option'); unavailable.textContent = 'No audio outputs found'; input.append(unavailable);
+    }
+    input.value = setting.value || 'auto';
+    if (state.audioDevicesError) { const note = document.createElement('small'); note.textContent = state.audioDevicesError; copy.append(note); }
+  } else if (setting.type === 'select') {
+    input = document.createElement('select');
+    setting.options.forEach(value => { const option = document.createElement('option'); option.value = value; option.textContent = value.replaceAll('_', ' '); option.selected = value === setting.value; input.append(option); });
+  } else if (setting.type === 'boolean') {
+    input = document.createElement('select'); [['true','On'],['false','Off']].forEach(([value,text]) => { const option = new Option(text,value,value === setting.value,value === setting.value); input.append(option); });
+  } else {
+    input = document.createElement('input'); input.type = setting.secret ? 'password' : setting.type === 'number' ? 'number' : 'text'; input.value = setting.secret ? '' : setting.value || ''; input.placeholder = setting.secret && setting.configured ? 'Configured — enter to replace' : '';
+  }
+  if (setting.read_only || (setting.type === 'audio_device' && !state.audioDevices.length)) input.disabled = true;
+  input.setAttribute('aria-label', setting.label);
+  const save = document.createElement('button'); save.className = 'button button-primary'; save.type = 'submit'; save.textContent = 'Save';
+  save.hidden = setting.read_only; save.disabled = setting.type === 'audio_device' && !state.audioDevices.length;
+  form.append(copy, input, save);
+  form.addEventListener('submit', async event => {
+    event.preventDefault(); if (setting.read_only) return;
+    if (setting.secret && !input.value) return showToast('Enter a new value, or use Remove.');
+    try {
+      await api(`/api/v1/admin/settings/${setting.key}`, { method:'PUT', body:JSON.stringify({ value:input.value }) });
+      input.value = setting.secret ? '' : input.value;
+      showToast(setting.key === 'audio_device' ? 'Audio output saved. Restart the media player service to use it.' : `${setting.label} saved.`);
+    } catch (error) { showToast(error.message); }
+  });
+  if (setting.type === 'audio_device') {
+    const refresh = document.createElement('button'); refresh.className = 'button button-quiet dark-text'; refresh.type = 'button'; refresh.textContent = 'Refresh'; refresh.addEventListener('click', loadAdmin); form.append(refresh);
+  }
   if (setting.secret && setting.configured) { const remove = document.createElement('button'); remove.className = 'button button-quiet dark-text'; remove.type = 'button'; remove.textContent = 'Remove'; remove.addEventListener('click', async () => { try { await api(`/api/v1/admin/settings/${setting.key}`, { method:'DELETE' }); showToast(`${setting.label} removed.`); loadAdmin(); } catch (error) { showToast(error.message); } }); form.append(remove); }
   if (setting.key === 'lastfm_api_key') { const test = document.createElement('button'); test.className = 'button button-quiet dark-text'; test.type = 'button'; test.textContent = 'Test'; test.addEventListener('click', async () => { try { await api('/api/v1/admin/lastfm/test', { method:'POST', body:JSON.stringify({ api_key:input.value }) }); showToast('Last.fm connection succeeded.'); } catch (error) { showToast(error.message); } }); form.append(test); }
   return form;

@@ -194,7 +194,7 @@ func adminSettingDefinitions(cfg config.Config) []settings.Definition {
 		{Key: "auto_queue_genres", Label: "Seed genres", Description: "Comma-separated genres used by the specific artists or genres strategy.", Category: "Auto-queue", Type: "text", Value: ""},
 		{Key: "auto_queue_depth", Label: "Tracks kept ahead", Description: "Number of automatically selected tracks to keep waiting behind the current track.", Category: "Auto-queue", Type: "number", Value: "3"},
 		{Key: "auto_queue_active_seconds", Label: "Active session window", Description: "Seconds since a signed-in browser checked in to influence recommendations.", Category: "Auto-queue", Type: "number", Value: "300"},
-		{Key: "audio_device", Label: "Audio device", Description: "mpv/ALSA output device.", Category: "Playback", Type: "text", Value: cfg.AudioDevice, RestartRequired: true},
+		{Key: "audio_device", Label: "Audio output", Description: "Choose the speaker, headphone jack, or USB audio device used for playback.", Category: "Playback", Type: "audio_device", Value: cfg.AudioDevice, RestartRequired: true},
 		{Key: "player_enabled", Label: "Player enabled", Description: "Run the Raspberry Pi audio player.", Category: "Playback", Type: "boolean", Value: fmt.Sprint(cfg.PlayerEnabled), RestartRequired: true},
 		{Key: "player_backend", Label: "Player backend", Description: "Audio engine used by the daemon.", Category: "Playback", Type: "select", Value: cfg.PlayerBackend, Options: []string{"mpv", "fake"}, RestartRequired: true},
 		{Key: "mpv_binary", Label: "mpv binary", Description: "Absolute path or executable name for mpv.", Category: "Playback", Type: "text", Value: cfg.MPVBinary, RestartRequired: true},

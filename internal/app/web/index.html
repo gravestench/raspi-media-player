@@ -144,6 +144,15 @@
     <section id="account-page" class="dashboard-section app-page" data-page="account" hidden aria-labelledby="account-heading"><div class="section-label dark">YOUR LISTENING</div><h2 id="account-heading">Account</h2><div id="account-dashboard" class="dashboard-grid"></div></section>
     <section id="admin-page" class="dashboard-section app-page" data-page="admin" hidden aria-labelledby="admin-heading">
       <div class="section-label dark">HOUSE CONTROLS</div><h2 id="admin-heading">Administration</h2><p>Only administrators can see or change these settings.</p>
+      <nav class="admin-tabs" aria-label="Administration sections">
+        <button type="button" data-admin-tab="network" aria-controls="admin-panel-network" aria-pressed="true">Wi-Fi</button>
+        <button type="button" data-admin-tab="playback" aria-controls="admin-panel-playback" aria-pressed="false">Audio &amp; playback</button>
+        <button type="button" data-admin-tab="discovery" aria-controls="admin-panel-discovery" aria-pressed="false">Discovery</button>
+        <button type="button" data-admin-tab="household" aria-controls="admin-panel-household" aria-pressed="false">Household</button>
+        <button type="button" data-admin-tab="advanced" aria-controls="admin-panel-advanced" aria-pressed="false">Advanced</button>
+      </nav>
+      <label class="admin-section-picker"><span>Admin section</span><select id="admin-section-select"><option value="network">Wi-Fi</option><option value="playback">Audio &amp; playback</option><option value="discovery">Discovery</option><option value="household">Household</option><option value="advanced">Advanced</option></select></label>
+      <div id="admin-panel-network" class="admin-panel" data-admin-panel="network">
       <section class="settings-group network-panel" aria-labelledby="network-heading">
         <h3 id="network-heading">Wi-Fi connection</h3>
         <p id="network-status" role="status">Checking the Pi’s network…</p>
@@ -160,7 +169,11 @@
         </div>
         <div id="network-handoff" class="network-handoff" role="status" hidden></div>
       </section>
-      <div id="admin-settings"></div><div class="admin-users"><h3>Administrators</h3><div id="admin-user-list"></div></div>
+      </div>
+      <div id="admin-panel-playback" class="admin-panel" data-admin-panel="playback" hidden><div id="admin-settings-playback" class="admin-settings"></div></div>
+      <div id="admin-panel-discovery" class="admin-panel" data-admin-panel="discovery" hidden><div id="admin-settings-discovery" class="admin-settings"></div></div>
+      <div id="admin-panel-household" class="admin-panel" data-admin-panel="household" hidden><div id="admin-settings-household" class="admin-settings"></div><div class="admin-users"><h3>Administrators</h3><div id="admin-user-list"></div></div></div>
+      <div id="admin-panel-advanced" class="admin-panel" data-admin-panel="advanced" hidden><div id="admin-settings-advanced" class="admin-settings"></div></div>
     </section>
   </main>
 

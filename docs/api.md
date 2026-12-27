@@ -138,6 +138,7 @@ Every route requires an administrator session.
 | Method | Route | Purpose |
 | --- | --- | --- |
 | GET | `/api/v1/admin/settings` | categorized settings and help links |
+| GET | `/api/v1/admin/audio-devices` | available playback outputs with readable names and setting values |
 | PUT | `/api/v1/admin/settings/{key}` | validate and save `value` |
 | DELETE | `/api/v1/admin/settings/{key}` | remove/reset secret setting |
 | POST | `/api/v1/admin/lastfm/test` | test submitted or stored key |

@@ -153,6 +153,7 @@ func New(logger *slog.Logger, db *sql.DB, build BuildInfo, options ...Options) (
 	mux.HandleFunc("GET /api/v1/setup/status", a.setupStatus)
 	mux.HandleFunc("POST /api/v1/setup/complete", a.completeSetup)
 	mux.HandleFunc("GET /api/v1/admin/settings", a.listAdminSettings)
+	mux.HandleFunc("GET /api/v1/admin/audio-devices", a.listAudioDevices)
 	mux.HandleFunc("PUT /api/v1/admin/settings/{key}", a.updateAdminSetting)
 	mux.HandleFunc("DELETE /api/v1/admin/settings/{key}", a.deleteAdminSetting)
 	mux.HandleFunc("POST /api/v1/admin/lastfm/test", a.testLastFM)

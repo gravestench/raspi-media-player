@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/dylanknuth/raspi-media-player/internal/audio"
 	"github.com/dylanknuth/raspi-media-player/internal/auth"
 	"github.com/dylanknuth/raspi-media-player/internal/enrichment"
 )
@@ -119,6 +120,18 @@ func (a *application) listAdminSettings(w http.ResponseWriter, r *http.Request) 
 	})
 }
 
+func (a *application) listAudioDevices(w http.ResponseWriter, r *http.Request) {
+	if a.requireAdmin(w, r) == nil {
+		return
+	}
+	devices, err := audio.List(r.Context())
+	if err != nil {
+		writeError(w, http.StatusServiceUnavailable, "audio_devices_unavailable", "Audio outputs could not be listed on this device")
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"devices": devices})
+}
+
 func (a *application) updateAdminSetting(w http.ResponseWriter, r *http.Request) {
 	identity := a.requireAdmin(w, r)
 	if identity == nil {
@@ -134,6 +147,24 @@ func (a *application) updateAdminSetting(w http.ResponseWriter, r *http.Request)
 	if err := validateSetting(r.PathValue("key"), request.Value); err != nil {
 		writeError(w, http.StatusUnprocessableEntity, "invalid_setting", err.Error())
 		return
+	}
+	if r.PathValue("key") == "audio_device" {
+		devices, err := audio.List(r.Context())
+		if err != nil {
+			writeError(w, http.StatusServiceUnavailable, "audio_devices_unavailable", "Audio outputs could not be listed on this device")
+			return
+		}
+		available := false
+		for _, device := range devices {
+			if device.Value == strings.TrimSpace(request.Value) {
+				available = true
+				break
+			}
+		}
+		if !available {
+			writeError(w, http.StatusUnprocessableEntity, "audio_device_unavailable", "Choose an available audio output")
+			return
+		}
 	}
 	if err := a.settings.Set(r.Context(), r.PathValue("key"), request.Value, identity.Session.User.ID); err != nil {
 		if strings.Contains(err.Error(), "unknown setting") || strings.Contains(err.Error(), "encryption") {
