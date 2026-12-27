@@ -37,10 +37,12 @@ genre music search.
 
 ### Related to the last queued item
 
-The engine parses the final queued item's artist/title and reads its cached
-genres and related artists. These become the next weighted pool, producing a
-continuation of the queue's current direction. If metadata has not finished or
-the title cannot be parsed, auto-queue waits rather than guessing.
+The engine parses the final queued item's artist/title. If the queue has
+drained or that title cannot be parsed, it uses the most recent parseable
+completed or interrupted playback history item. Cached genres and related
+artists become the next weighted pool. When that metadata is unavailable, the
+seed artist is used directly so refilling can continue. With no parseable
+queue or recent history item, auto-queue waits for a seed.
 
 Artist choices search YouTube and randomly select from the returned playable
 tracks. Genre choices use a random Last.fm tag track when an API key is
@@ -60,5 +62,6 @@ Last.fm key they fall back to a genre search. Duplicate URLs are skipped.
 
 Integrated YouTube search must also be enabled. Active-listener mode pauses when
 there are no active signed-in users or no usable personal history. Explicit
-mode pauses with no seeds. Related mode pauses with no parseable/cached context.
+mode pauses with no seeds. Related mode pauses with no parseable queue or recent
+history item.
 Every mode pauses when searches return no playable results.

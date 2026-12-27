@@ -111,7 +111,8 @@ Use the controls under Now Playing to enable it and select one strategy:
 - **Specific artists or genres** uses comma-separated seed fields from the
   Player screen.
 - **Related to last queued item** uses cached tags and similar artists from the
-  final queue item.
+  final queue item. If the queue has drained, it uses recent playback history;
+  if cached metadata is unavailable, it uses the seed artist.
 
 Manual queue items are never removed or reordered by auto-queue. See
 [auto-queue.md](auto-queue.md) for algorithm and failure behavior.

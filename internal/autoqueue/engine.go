@@ -329,17 +329,42 @@ func splitSeeds(value string) []string {
 }
 
 func (e *Engine) relatedPreferences(ctx context.Context, snapshot queuepkg.Snapshot) ([]preference, error) {
-	if len(snapshot.Items) == 0 {
-		return nil, nil
+	var hint enrichment.TrackHint
+	if len(snapshot.Items) > 0 {
+		hint = enrichment.ParseTitle(snapshot.Items[len(snapshot.Items)-1].Title)
 	}
-	hint := enrichment.ParseTitle(snapshot.Items[len(snapshot.Items)-1].Title)
+	if hint.Artist == "" {
+		rows, err := e.db.QueryContext(ctx, `SELECT title FROM playback_history WHERE title <> '' AND outcome IN ('completed', 'interrupted') ORDER BY rowid DESC LIMIT 100`)
+		if err != nil {
+			return nil, err
+		}
+		for rows.Next() {
+			var title string
+			if err := rows.Scan(&title); err != nil {
+				rows.Close()
+				return nil, err
+			}
+			hint = enrichment.ParseTitle(title)
+			if hint.Artist != "" {
+				break
+			}
+		}
+		if err := rows.Err(); err != nil {
+			rows.Close()
+			return nil, err
+		}
+		if err := rows.Close(); err != nil {
+			return nil, err
+		}
+	}
 	if hint.Artist == "" {
 		return nil, nil
 	}
+	fallback := []preference{{Kind: "artist", Name: hint.Artist, Weight: 10}}
 	var genresJSON, relatedJSON string
 	err := e.db.QueryRowContext(ctx, `SELECT genres_json, related_artists_json FROM media_enrichments WHERE lower(artist) = lower(?) AND status = 'ready' ORDER BY updated_at DESC LIMIT 1`, hint.Artist).Scan(&genresJSON, &relatedJSON)
 	if errors.Is(err, sql.ErrNoRows) {
-		return nil, nil
+		return fallback, nil
 	}
 	if err != nil {
 		return nil, err
@@ -360,6 +385,9 @@ func (e *Engine) relatedPreferences(ctx context.Context, snapshot queuepkg.Snaps
 		if strings.TrimSpace(artist.Name) != "" {
 			values = append(values, preference{Kind: "artist", Name: artist.Name, Weight: 10})
 		}
+	}
+	if len(values) == 0 {
+		return fallback, nil
 	}
 	return values, nil
 }

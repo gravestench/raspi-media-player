@@ -148,6 +148,55 @@ func TestRelatedLastModeUsesCachedGenresAndArtists(t *testing.T) {
 	}
 }
 
+func TestRelatedLastModeUsesQueuedArtistWithoutEnrichment(t *testing.T) {
+	db, err := database.Open(filepath.Join(t.TempDir(), "related-no-enrichment.sqlite"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	store, err := settings.NewStore(db, []settings.Definition{{Key: "auto_queue_enabled", Value: "true"}, {Key: "auto_queue_mode", Value: "related_last"}, {Key: "auto_queue_depth", Value: "2"}, {Key: "queue_limit", Value: "100"}}, "test-key")
+	if err != nil {
+		t.Fatal(err)
+	}
+	queue := queuepkg.NewStore(db)
+	if _, _, err := queue.AddSourceTitled(context.Background(), "youtube", "https://www.youtube.com/watch?v=seed", "Broadcast - Come On Let's Go", "Test", nil, 100); err != nil {
+		t.Fatal(err)
+	}
+	search := &fakeSearch{}
+	added, err := New(db, queue, store, search, slog.Default(), 100).Refill(context.Background())
+	if err != nil || added != 1 || len(search.queries) != 1 || search.queries[0] != "Broadcast music" {
+		t.Fatalf("added=%d queries=%v err=%v", added, search.queries, err)
+	}
+}
+
+func TestRelatedLastModeContinuesAfterQueueDrains(t *testing.T) {
+	db, err := database.Open(filepath.Join(t.TempDir(), "related-history.sqlite"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	_, err = db.Exec(`INSERT INTO playback_history (id,queue_item_id,source_kind,source_url,title,started_at,outcome) VALUES
+		('h1','q1','youtube','https://example.test/1','The Cure - Just Like Heaven',CURRENT_TIMESTAMP,'completed'),
+		('h2','q2','youtube','https://example.test/2','watch?v=unparsed',CURRENT_TIMESTAMP,'completed')`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	store, err := settings.NewStore(db, []settings.Definition{{Key: "auto_queue_enabled", Value: "true"}, {Key: "auto_queue_mode", Value: "related_last"}, {Key: "auto_queue_depth", Value: "1"}, {Key: "queue_limit", Value: "100"}}, "test-key")
+	if err != nil {
+		t.Fatal(err)
+	}
+	search := &fakeSearch{}
+	queue := queuepkg.NewStore(db)
+	added, err := New(db, queue, store, search, slog.Default(), 100).Refill(context.Background())
+	if err != nil || added != 1 || len(search.queries) != 1 || search.queries[0] != "The Cure music" {
+		t.Fatalf("added=%d queries=%v err=%v", added, search.queries, err)
+	}
+	snapshot, err := queue.Snapshot(context.Background())
+	if err != nil || len(snapshot.Items) != 1 {
+		t.Fatalf("snapshot=%+v err=%v", snapshot, err)
+	}
+}
+
 func TestRefillDoesNothingWithoutAnActiveUser(t *testing.T) {
 	db, err := database.Open(filepath.Join(t.TempDir(), "inactive.sqlite"))
 	if err != nil {
