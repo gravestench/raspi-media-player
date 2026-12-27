@@ -57,14 +57,10 @@ async function loadNetwork() {
     }
     if (!value.saved?.length) saved.textContent = 'No Wi-Fi networks saved yet.';
 
-    const pending = Boolean(value.pending_ssid && value.mode === 'client');
-    $('#wifi-pending').hidden = !pending;
-    if (pending) $('#wifi-pending-text').textContent = `The Pi joined ${value.pending_ssid}. Confirm that your phone can reach it to keep this connection.`;
   } catch (error) {
     $('#wifi-status').textContent = `Wi-Fi controls are unavailable: ${error.message}`;
     $('#wifi-address').textContent = '';
     $('#wifi-saved').textContent = 'Saved networks are unavailable right now.';
-    $('#wifi-pending').hidden = true;
   }
 }
 
@@ -78,7 +74,7 @@ function showHandoff(ssid) {
   const title = document.createElement('strong');
   title.textContent = `Switching the Pi to ${ssid}`;
   const instructions = document.createElement('p');
-  instructions.textContent = `Your phone will disconnect from the Pi hotspot. Join ${ssid}, reopen this page, sign in again if asked, and confirm within two minutes.${alternatives.length ? ` If ${ssid} fails, the Pi will try ${alternatives.join(', ')}. Try those networks on your phone and confirm whichever opens this page.` : ''} If no network works or time runs out, reconnect to ${hotspot}.`;
+  instructions.textContent = `Your phone will disconnect from the Pi hotspot. Join ${ssid}, then reopen this page to check the connection.${alternatives.length ? ` If ${ssid} fails, the Pi will try ${alternatives.join(', ')}. Try those networks on your phone and open this page to see which one connected.` : ''} If no saved network connects, reconnect to ${hotspot}.`;
   const address = document.createElement('a');
   address.href = `http://${hostname}.local:8080/wifi-setup.html`;
   address.textContent = `${hostname}.local:8080/wifi-setup.html`;
@@ -136,18 +132,6 @@ $('#wifi-network-form').addEventListener('submit', async event => {
     actionError(error.message);
   } finally {
     button.disabled = false;
-  }
-});
-
-$('#wifi-confirm').addEventListener('click', async () => {
-  actionError();
-  try {
-    await api('/api/v1/admin/network/confirm', { method: 'POST' });
-    $('#wifi-handoff').hidden = true;
-    await loadNetwork();
-    $('#wifi-status').textContent += ' Connection confirmed.';
-  } catch (error) {
-    actionError(error.message);
   }
 });
 

@@ -116,7 +116,7 @@ func TestFailedHandoffReturnsToHotspot(t *testing.T) {
 	}
 }
 
-func TestFailedHandoffTriesAnotherSavedNetworkBeforeHotspot(t *testing.T) {
+func TestFailedHandoffKeepsWorkingAlternateWithoutConfirmation(t *testing.T) {
 	controller := &fakeController{mode: "hotspot", connectErr: errors.New("bad password"), alternateSSID: "Home"}
 	recovery := NewRecovery(controller, filepath.Join(t.TempDir(), "pending.json"), 30*time.Second, 2*time.Minute)
 	if err := recovery.BeginConnect("Cafe"); err != nil {
@@ -126,90 +126,85 @@ func TestFailedHandoffTriesAnotherSavedNetworkBeforeHotspot(t *testing.T) {
 	if err := recovery.Step(context.Background(), start); err != nil {
 		t.Fatal(err)
 	}
-	if controller.alternateCount != 1 || controller.alternateOnlyAuto || controller.activateCount != 0 || controller.mode != "client" || recovery.Pending() != "Home" {
+	if controller.alternateCount != 1 || controller.alternateOnlyAuto || controller.activateCount != 0 || controller.mode != "client" || recovery.Pending() != "" {
 		t.Fatalf("another saved network was not tried before hotspot: %#v, pending=%q", controller, recovery.Pending())
 	}
 	if err := recovery.Step(context.Background(), start.Add(121*time.Second)); err != nil {
 		t.Fatal(err)
 	}
-	if controller.activateCount != 1 || controller.disabledSSID != "Home" {
-		t.Fatalf("unconfirmed alternate did not return to hotspot: %#v", controller)
+	if controller.activateCount != 0 || controller.disabledSSID != "Cafe" || controller.mode != "client" {
+		t.Fatalf("working alternate was discarded without confirmation: %#v", controller)
 	}
 }
 
-func TestAlternateHandoffGetsFullConfirmationWindowAfterConnecting(t *testing.T) {
-	controller := &fakeController{mode: "hotspot", connectErr: errors.New("bad password"), alternateSSID: "Home", alternateDelay: 60 * time.Millisecond}
-	recovery := NewRecovery(controller, filepath.Join(t.TempDir(), "pending.json"), 30*time.Second, 40*time.Millisecond)
-	if err := recovery.BeginConnect("Cafe"); err != nil {
-		t.Fatal(err)
-	}
-	if err := recovery.Step(context.Background(), time.Now()); err != nil {
-		t.Fatal(err)
-	}
-	if err := recovery.Confirm(context.Background()); err != nil {
-		t.Fatalf("confirmation window expired during connection attempt: %v", err)
-	}
-}
-
-func TestUnconfirmedHandoffReturnsToHotspotAndDisablesProfile(t *testing.T) {
+func TestSuccessfulHandoffKeepsWiFiWithoutPhoneConfirmation(t *testing.T) {
 	controller := &fakeController{mode: "hotspot"}
 	recovery := NewRecovery(controller, filepath.Join(t.TempDir(), "pending.json"), 30*time.Second, 2*time.Minute)
 	start := time.Now()
 	if err := recovery.BeginConnect("Isolated Cafe"); err != nil {
 		t.Fatal(err)
 	}
-	_ = recovery.Step(context.Background(), start)
-	if recovery.Pending() != "Isolated Cafe" || controller.mode != "client" {
-		t.Fatalf("handoff did not await confirmation: %#v", controller)
-	}
-	_ = recovery.Step(context.Background(), start.Add(121*time.Second))
-	if controller.activateCount != 1 || controller.disabledSSID != "Isolated Cafe" || recovery.Pending() != "" {
-		t.Fatalf("unconfirmed handoff did not roll back: %#v, pending=%q", controller, recovery.Pending())
-	}
-}
-
-func TestConfirmedHandoffKeepsClientConnection(t *testing.T) {
-	controller := &fakeController{mode: "hotspot", ssid: "Home"}
-	recovery := NewRecovery(controller, filepath.Join(t.TempDir(), "pending.json"), 30*time.Second, 2*time.Minute)
-	start := time.Now()
-	_ = recovery.BeginConnect("Home")
-	_ = recovery.Step(context.Background(), start)
-	if err := recovery.Confirm(context.Background()); err != nil {
-		t.Fatal(err)
-	}
-	_ = recovery.Step(context.Background(), start.Add(121*time.Second))
-	if controller.activateCount != 0 || controller.mode != "client" || recovery.Pending() != "" {
-		t.Fatalf("confirmed handoff rolled back: %#v", controller)
-	}
-}
-
-func TestConfirmRejectsDifferentOrLateConnection(t *testing.T) {
-	controller := &fakeController{mode: "hotspot", ssid: "Other"}
-	recovery := NewRecovery(controller, filepath.Join(t.TempDir(), "pending.json"), 30*time.Second, 2*time.Minute)
-	start := time.Now()
-	if err := recovery.BeginConnect("Home"); err != nil {
-		t.Fatal(err)
-	}
 	if err := recovery.Step(context.Background(), start); err != nil {
 		t.Fatal(err)
 	}
-	if err := recovery.Confirm(context.Background()); err == nil {
-		t.Fatal("confirmed a different Wi-Fi network")
+	if recovery.Pending() != "" || controller.mode != "client" {
+		t.Fatalf("successful handoff still awaits confirmation: %#v, pending=%q", controller, recovery.Pending())
 	}
-	controller.ssid = "Home"
-	recovery.pending.Deadline = time.Now().Add(-time.Second)
-	if err := recovery.Confirm(context.Background()); err == nil {
-		t.Fatal("confirmed after the deadline")
+	if err := recovery.Step(context.Background(), start.Add(121*time.Second)); err != nil {
+		t.Fatal(err)
+	}
+	if controller.activateCount != 0 || controller.disabledSSID != "" || controller.mode != "client" {
+		t.Fatalf("successful Wi-Fi connection was rolled back: %#v", controller)
 	}
 }
 
-func TestDaemonRestartDuringHandoffRestoresHotspot(t *testing.T) {
+func TestConfirmAfterSuccessfulHandoffIsHarmless(t *testing.T) {
+	controller := &fakeController{mode: "hotspot", ssid: "Home"}
+	recovery := NewRecovery(controller, filepath.Join(t.TempDir(), "pending.json"), 30*time.Second, 2*time.Minute)
+	_ = recovery.BeginConnect("Home")
+	_ = recovery.Step(context.Background(), time.Now())
+	if err := recovery.Confirm(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if controller.activateCount != 0 || controller.mode != "client" || recovery.Pending() != "" {
+		t.Fatalf("confirm changed an automatically kept connection: %#v", controller)
+	}
+}
+
+func TestConfirmRejectsConnectionStillInProgress(t *testing.T) {
+	controller := &fakeController{mode: "hotspot"}
+	recovery := NewRecovery(controller, filepath.Join(t.TempDir(), "pending.json"), 30*time.Second, 2*time.Minute)
+	if err := recovery.BeginConnect("Home"); err != nil {
+		t.Fatal(err)
+	}
+	if err := recovery.Confirm(context.Background()); err == nil {
+		t.Fatal("confirmed a connection before it was attempted")
+	}
+}
+
+func TestDaemonRestartKeepsWorkingWiFiDuringHandoff(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "pending.json")
 	first := NewRecovery(&fakeController{mode: "hotspot"}, path, 30*time.Second, 2*time.Minute)
 	if err := first.BeginConnect("Home"); err != nil {
 		t.Fatal(err)
 	}
-	controller := &fakeController{mode: "client"}
+	controller := &fakeController{mode: "client", ssid: "Home"}
+	restarted := NewRecovery(controller, path, 30*time.Second, 2*time.Minute)
+	if err := restarted.Step(context.Background(), time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	if controller.activateCount != 0 || controller.disabledSSID != "" || controller.mode != "client" || restarted.Pending() != "" {
+		t.Fatalf("restart discarded working Wi-Fi: %#v, pending=%q", controller, restarted.Pending())
+	}
+}
+
+func TestDaemonRestartRestoresHotspotWhenHandoffDidNotConnect(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "pending.json")
+	first := NewRecovery(&fakeController{mode: "hotspot"}, path, 30*time.Second, 2*time.Minute)
+	if err := first.BeginConnect("Home"); err != nil {
+		t.Fatal(err)
+	}
+	controller := &fakeController{mode: "disconnected"}
 	restarted := NewRecovery(controller, path, 30*time.Second, 2*time.Minute)
 	if err := restarted.Step(context.Background(), time.Now()); err != nil {
 		t.Fatal(err)

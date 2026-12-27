@@ -25,10 +25,10 @@ Run this checklist against the deployed Pi after a release upgrade:
 10. On the dedicated page, save a test Wi-Fi network and choose Connect.
    Confirm the handoff explains which network to join, shows
    `jukebox-<id>.local:8080/wifi-setup.html`, and gives the fixed hotspot
-   fallback address. Rejoin the target Wi-Fi, reopen the page, and confirm
-   the connection within two minutes.
-11. Repeat with a wrong password and with no confirmation. Verify the open
-    `Jukebox-<id>` hotspot returns and the web UI remains reachable at
+   fallback address. Rejoin the target Wi-Fi and reopen the page. Verify the Pi
+   shows as connected without an extra confirmation step.
+11. Repeat with a wrong password. Verify the open `Jukebox-<id>` hotspot returns
+    and the web UI remains reachable at
     `http://10.42.0.1:8080/wifi-setup.html` without a Wi-Fi password.
 
 The desktop, 390px phone, multi-client, anonymous, and account paths were

@@ -78,7 +78,10 @@ func (r *Recovery) BeginConnect(ssid string) error {
 func (r *Recovery) Confirm(ctx context.Context) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	if r.pending == nil || r.pending.Phase != "awaiting_confirmation" {
+	if r.pending == nil {
+		return nil
+	}
+	if r.pending.Phase != "awaiting_confirmation" {
 		return errors.New("no Wi-Fi connection is awaiting confirmation")
 	}
 	status, err := r.controller.Status(ctx)
@@ -98,7 +101,14 @@ func (r *Recovery) Step(ctx context.Context, now time.Time) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	if r.restartPending {
-		if err := r.restoreHotspot(ctx); err != nil {
+		status, err := r.controller.Status(ctx)
+		if err != nil {
+			return err
+		}
+		if status.Mode != "client" {
+			err = r.restoreHotspot(ctx)
+		}
+		if err != nil {
 			return err
 		}
 		r.restartPending = false
@@ -116,19 +126,14 @@ func (r *Recovery) Step(ctx context.Context, now time.Time) error {
 					log.Printf("connect to another saved Wi-Fi: %v", alternateErr)
 				}
 				if alternateSSID != "" {
-					r.pending.SSID = alternateSSID
-					r.pending.Phase = "awaiting_confirmation"
-					r.pending.Deadline = time.Now().Add(r.confirmWithin)
-					return r.writePending()
+					return r.clearPending()
 				}
 				if fallbackErr := r.controller.ActivateHotspot(ctx); fallbackErr != nil {
 					return fmt.Errorf("connect failed: %v; fallback failed: %w", err, fallbackErr)
 				}
 				return r.clearPending()
 			}
-			r.pending.Phase = "awaiting_confirmation"
-			r.pending.Deadline = time.Now().Add(r.confirmWithin)
-			return r.writePending()
+			return r.clearPending()
 		case "awaiting_confirmation":
 			if now.Before(r.pending.Deadline) {
 				return nil

@@ -81,9 +81,9 @@ automatically; if it does not, open `http://10.42.0.1:8080/wifi-setup.html` in
 the phone browser. Sign in with an existing administrator account, then enter
 the network name and password (leave the password blank for an open network).
 The same controls remain in the normal Admin page. After connecting, join that
-network on the phone, reopen the setup page, and confirm the Pi is reachable
-within two minutes. If that connection fails, the Pi tries other saved networks
-before returning to its hotspot. An unconfirmed handoff returns to the hotspot.
+network on the phone and reopen the setup page to check the Pi's status. A
+successful connection stays saved automatically. If it fails, the Pi tries
+other saved networks before returning to its hotspot.
 The first deployment still requires initial SSH access.
 
 ## 4. Complete guided setup

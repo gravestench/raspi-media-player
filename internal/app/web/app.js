@@ -341,13 +341,10 @@ async function loadNetwork() {
       forget.classList.add('button-quiet', 'dark-text'); row.append(name, connect, forget); saved.append(row);
     });
     if (!value.saved?.length) saved.textContent = 'No Wi-Fi networks saved yet.';
-    $('#network-pending').hidden = !value.pending_ssid || value.mode !== 'client';
-    if (value.pending_ssid && value.mode === 'client') $('#network-pending-text').textContent = `The Pi joined ${value.pending_ssid}. Confirm it is reachable from your phone to keep this connection.`;
   } catch (error) {
     status.textContent = `Wi-Fi controls are unavailable: ${error.message}`;
     $('#network-address').textContent = '';
     $('#network-saved').textContent = 'NetworkManager is required on the Pi.';
-    $('#network-pending').hidden = true;
   }
 }
 
@@ -358,7 +355,7 @@ async function beginNetworkConnect(ssid) {
     const alternatives = (state.network?.saved || []).map(profile => profile.ssid).filter(name => name !== ssid);
     const handoff = $('#network-handoff'); handoff.replaceChildren(); handoff.hidden = false;
     const title = document.createElement('strong'); title.textContent = `Switching the Pi to ${ssid}`;
-    const instructions = document.createElement('p'); instructions.textContent = `Your phone will disconnect from the Pi hotspot. Join ${ssid}, open the media center, and confirm within two minutes.${alternatives.length ? ` If ${ssid} fails, the Pi will try ${alternatives.join(', ')}. Try those networks on your phone and confirm whichever opens the media center.` : ''} If no network works or time runs out, reconnect to ${state.network?.hotspot_ssid || 'the Pi hotspot'}.`;
+    const instructions = document.createElement('p'); instructions.textContent = `Your phone will disconnect from the Pi hotspot. Join ${ssid}, then open the media center to check the connection.${alternatives.length ? ` If ${ssid} fails, the Pi will try ${alternatives.join(', ')}. Try those networks on your phone and open the media center to see which one connected.` : ''} If no saved network connects, reconnect to ${state.network?.hotspot_ssid || 'the Pi hotspot'}.`;
     const address = document.createElement('a'); address.href = `http://${hostname}.local:8080/#admin`; address.textContent = `${hostname}.local:8080`;
     const fallback = document.createElement('small'); fallback.textContent = 'If the Pi hotspot returns, use http://10.42.0.1:8080/wifi-setup.html.';
     handoff.append(title, instructions, address, fallback);
@@ -375,11 +372,6 @@ $('#network-form').addEventListener('submit', async event => {
     await beginNetworkConnect(ssid);
   } catch (error) { showToast(error.message); }
   finally { button.disabled = false; }
-});
-
-$('#network-confirm').addEventListener('click', async () => {
-  try { await api('/api/v1/admin/network/confirm', { method:'POST' }); await loadNetwork(); showToast('Wi-Fi connection confirmed.'); }
-  catch (error) { showToast(error.message); }
 });
 
 $('#network-scan').addEventListener('click', async () => {
