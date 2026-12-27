@@ -33,8 +33,8 @@ func main() {
 		return
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-	defer cancel()
 	mac, err := readPermanentMAC(ctx, *interfaceName)
+	cancel()
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "read permanent Wi-Fi MAC: %v\n", err)
 		os.Exit(1)
