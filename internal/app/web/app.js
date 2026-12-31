@@ -481,6 +481,7 @@ $('#youtube-search-form').addEventListener('submit', async event => {
   if (/^https?:\/\//i.test(query)) { await queueURL(query, 'Stream'); $('#youtube-query').value = ''; return; }
   runDiscovery(query);
 });
+$('#youtube-clear').addEventListener('click', () => { const input = $('#youtube-query'); input.value = ''; input.focus(); });
 
 function renderSetupStep() { const steps = document.querySelectorAll('.setup-step'); steps.forEach((step, index) => { step.hidden = index !== state.setupStep; }); $('#setup-step-label').textContent = `Step ${state.setupStep + 1} of ${steps.length}`; $('#setup-back').hidden = state.setupStep === 0; $('#setup-next').hidden = state.setupStep === steps.length - 1; $('#setup-submit').hidden = state.setupStep !== steps.length - 1; $('#setup-next').textContent = state.setupStep === 0 ? 'Begin setup' : 'Continue'; if (state.setupStep === steps.length - 1) { const form = new FormData($('#setup-form')); $('#setup-review').textContent = `Administrator: ${form.get('username')} · Access: ${String(form.get('access_mode')).replaceAll('_',' ')} · Last.fm: ${form.get('lastfm_api_key') ? 'configured' : 'not configured'}`; } steps[state.setupStep].querySelector('input')?.focus(); }
 $('#setup-next').addEventListener('click', () => { if (state.setupStep === 2) { const inputs = document.querySelectorAll('[data-setup-step="2"] input'); if (![...inputs].every(input => input.reportValidity())) return; if (inputs[1].value !== inputs[2].value) return showToast('Passwords do not match.'); } state.setupStep++; renderSetupStep(); });

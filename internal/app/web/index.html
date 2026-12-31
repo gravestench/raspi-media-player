@@ -106,7 +106,7 @@
 
     <section class="discovery-section app-page" data-page="discover" hidden aria-labelledby="youtube-heading">
       <div class="section-label dark">DISCOVER</div><h2 id="youtube-heading">Search or add a stream</h2><p>Find music without leaving the jukebox, or paste a YouTube, direct-audio, or internet-radio URL.</p>
-      <form id="youtube-search-form" class="search-form"><label><span>Artist, song, video, or stream URL</span><input id="youtube-query" type="search" required maxlength="2048" placeholder="Search YouTube or paste https://…" autocomplete="off"></label><button class="button button-primary" type="submit">Continue</button></form>
+      <form id="youtube-search-form" class="search-form"><div class="search-field"><label for="youtube-query">Artist, song, video, or stream URL</label><div class="search-input-row"><input id="youtube-query" type="search" required maxlength="2048" placeholder="Search YouTube or paste https://…" autocomplete="off"><button id="youtube-clear" class="button button-quiet dark-text" type="button">Clear</button></div></div><button class="button button-primary" type="submit">Continue</button></form>
       <div id="youtube-status" class="library-note" role="status"></div><div id="local-discovery" class="local-discovery" aria-live="polite"></div><div id="youtube-results" class="youtube-results" aria-live="polite"></div>
     </section>
 
